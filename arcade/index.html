@@ -4,242 +4,541 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Free Offline Games — Midnight Arcade</title>
-<meta name="description" content="Free Offline Games: the Midnight Arcade collection — 31 free browser games and a downloadable offline Android app. Timber Empire, Motherlode, Nightline, Pool, Chess and more. No sign-up, play free, works offline.">
+<meta name="description" content="Free Offline Games: the Midnight Arcade collection. Flagship world games, premium titles and a Lab of experiments. No sign-up, play free in your browser, works offline.">
+<script src="boot.js?v=qa1"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; }
-  body { min-height: 100svh; padding: 28px 18px 40px; color: #f5ecd7;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: radial-gradient(120% 70% at 50% -10%, #2b3a6e 0%, transparent 60%),
-      radial-gradient(90% 60% at 85% 110%, #5a2a4e 0%, transparent 55%),
-      linear-gradient(180deg, #0a0f2a, #070a1d 60%, #05060f); }
-  h1 { font-size: clamp(30px, 8vw, 46px); letter-spacing: .5px; text-align: center;
-       text-shadow: 0 0 24px rgba(255,190,80,.45); }
-  .sub { text-align: center; color: #c9c2a8; margin: 8px 0 22px; font-size: 15px; }
-  .grid { display: grid; gap: 16px; max-width: 560px; margin: 0 auto; }
-  .panel { padding: 18px; border-radius: 18px;
-    background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
-    border: 1px solid rgba(255,210,130,.35); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
-  .panel h2 { font-size: 18px; margin-bottom: 8px; }
-  .muted { color: #c9c2a8; font-size: 14px; line-height: 1.45; }
-  .xpbar { height: 12px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; margin: 10px 0 6px; }
-  .xpbar > div { height: 100%; background: linear-gradient(90deg,#f0b84e,#ffd98a); border-radius: 999px; }
-  .stats { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 700; margin-top: 8px; }
-  .btn { display: block; width: 100%; min-height: 56px; border: none; border-radius: 16px; cursor: pointer;
-    font-size: 17px; font-weight: 800; color: #1a1405; text-align: center; text-decoration: none; line-height: 56px;
-    background: linear-gradient(180deg,#ffd98a,#f0b84e); box-shadow: 0 8px 22px rgba(240,184,78,.3); }
-  .btn.alt { background: rgba(255,255,255,.1); color: #f5ecd7; border: 1px solid rgba(255,210,130,.4); box-shadow: none; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  a.card { display: block; padding: 20px; border-radius: 18px; text-decoration: none; color: inherit;
-    background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
-    border: 1px solid rgba(255,210,130,.35);
-    box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.15); }
-  a.card:active { transform: scale(.99); }
-  .emoji { font-size: 40px; }
-  .game-icon { width: 88px; height: 88px; object-fit: cover; border-radius: 18px; display: block; border: 1px solid rgba(255,201,77,.35); box-shadow: 0 6px 18px rgba(0,0,0,.45); background: #101736; }
-  a.card.flagship .game-icon { width: 104px; height: 104px; }
-  .name { font-size: 22px; font-weight: 700; margin: 8px 0 4px; }
-  .desc { color: #d8d0b8; font-size: 14.5px; line-height: 1.45; }
-  .tag { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 999px;
-         font-size: 12px; font-weight: 700; letter-spacing: .6px; color: #1a1405;
-         background: linear-gradient(180deg, #ffd98a, #f0b84e); }
-  .medal { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; color: #ffd98a; min-height: 18px; }
-  .ach { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
-  .ach:last-child { border-bottom: none; }
-  .ach .ic { font-size: 26px; }
-  .ach.locked { opacity: .45; }
-  .shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .item { text-align: center; padding: 14px 8px; border-radius: 14px; background: rgba(255,255,255,.05);
-          border: 1px solid rgba(255,210,130,.25); }
-  .item .ic { font-size: 34px; }
-  .item.locked { opacity: .55; }
-  .item button { margin-top: 8px; min-height: 40px; padding: 0 14px; border: none; border-radius: 999px;
-    font-weight: 800; cursor: pointer; color: #1a1405; background: linear-gradient(180deg,#ffd98a,#f0b84e); }
-  .item button:disabled { opacity: .4; cursor: default; }
-  textarea { width: 100%; min-height: 90px; border-radius: 12px; padding: 10px; margin: 10px 0;
-    background: rgba(0,0,0,.35); color: #f5ecd7; border: 1px solid rgba(255,210,130,.35); font-size: 12px; }
-  footer { text-align: center; color: #8f8aa5; font-size: 13px; margin-top: 30px; }
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
+body{min-height:100svh;padding:0 0 92px;color:#f5ecd7;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+background:radial-gradient(120% 50% at 50% -5%,#2b3a6e 0,transparent 60%),radial-gradient(90% 45% at 90% 105%,#5a2a4e 0,transparent 55%),linear-gradient(180deg,#0a0f2a,#070a1d 55%,#05060f)}
+header{padding:26px 18px 6px;text-align:center;max-width:1060px;margin:auto}
+h1{font-size:clamp(32px,8vw,52px);letter-spacing:.4px;text-shadow:0 0 28px rgba(255,190,80,.45)}
+.sub{color:#c9c2a8;margin:8px auto 16px;font-size:15px;max-width:560px;line-height:1.45}
+.wrap{max-width:1060px;margin:auto;padding:0 14px}
+.hero{position:relative;border-radius:22px;overflow:hidden;border:1px solid rgba(255,210,130,.45);box-shadow:0 18px 44px rgba(0,0,0,.55);cursor:pointer;background:#101736}
+.hero img{width:100%;height:230px;object-fit:cover;display:block;filter:saturate(1.1)}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(4,6,18,.92));display:flex;flex-direction:column;justify-content:flex-end;padding:18px}
+.hero h2{font-size:28px}.hero p{color:#e8dfc4;margin:4px 0 10px}
+.play{display:inline-block;background:linear-gradient(180deg,#ffd98a,#f0b84e);color:#1a1405;font-weight:900;border:0;border-radius:999px;padding:12px 22px;font-size:16px;cursor:pointer;text-decoration:none}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:16px;cursor:pointer;font-size:16px;font-weight:800;color:#1a1405;text-align:center;text-decoration:none;line-height:52px;background:linear-gradient(180deg,#ffd98a,#f0b84e)}
+.btn.alt{background:rgba(255,255,255,.1);color:#f5ecd7;border:1px solid rgba(255,210,130,.4)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+section{margin:26px 0 6px}section>h2{font-size:21px;margin-bottom:4px}section>.hint{color:#a9a38c;font-size:13.5px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr)}.hero img{height:300px}}
+@media(min-width:980px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card{display:block;border-radius:18px;overflow:hidden;text-decoration:none;color:inherit;background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:1px solid rgba(255,210,130,.3);box-shadow:0 10px 26px rgba(0,0,0,.45);cursor:pointer}
+.card:active{transform:scale(.985)}
+.card img{width:100%;aspect-ratio:1.35;object-fit:cover;display:block;background:#101736}
+.card .in{padding:11px 12px 13px}.card h3{font-size:16.5px;line-height:1.2}
+.hook{color:#d8d0b8;font-size:13px;line-height:1.35;margin:4px 0 8px;min-height:35px}
+.badge{display:inline-block;align-self:flex-start;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.5px;background:rgba(255,210,130,.18);color:#ffd98a;margin-right:5px}
+.badge.beta{background:rgba(140,180,255,.18);color:#a9c6ff}.badge.genre{background:rgba(255,255,255,.1);color:#e8dfc4}
+.medal{display:block;margin-top:7px;font-size:12.5px;font-weight:700;color:#ffd98a;min-height:16px}
+.panel{padding:18px;border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:1px solid rgba(255,210,130,.35)}
+.muted{color:#c9c2a8;font-size:14px;line-height:1.45}
+.xpbar{height:12px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:10px 0 6px}.xpbar>div{height:100%;background:linear-gradient(90deg,#f0b84e,#ffd98a)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;font-weight:700;margin-top:8px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;-webkit-overflow-scrolling:touch}
+.tab{flex:0 0 auto;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,210,130,.4);background:rgba(255,255,255,.06);color:#f5ecd7;font-weight:800;cursor:pointer}
+.tab.on{background:linear-gradient(180deg,#ffd98a,#f0b84e);color:#1a1405}
+input[type=search]{width:100%;padding:14px 16px;border-radius:999px;border:1px solid rgba(255,210,130,.4);background:rgba(0,0,0,.35);color:#f5ecd7;font-size:16px;margin:6px 0 4px}
+.ach{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.ach.locked{opacity:.45}
+.shelf{display:grid;grid-template-columns:1fr 1fr;gap:12px}.item{text-align:center;padding:14px 8px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,210,130,.25)}
+.item.locked{opacity:.55}.item button{margin-top:8px;min-height:40px;padding:0 14px;border:0;border-radius:999px;font-weight:800;cursor:pointer;color:#1a1405;background:linear-gradient(180deg,#ffd98a,#f0b84e)}
+textarea{width:100%;min-height:90px;border-radius:12px;padding:10px;margin:10px 0;background:rgba(0,0,0,.35);color:#f5ecd7;border:1px solid rgba(255,210,130,.35);font-size:12px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(8,11,30,.94);backdrop-filter:blur(10px);border-top:1px solid rgba(255,210,130,.35);padding-bottom:env(safe-area-inset-bottom)}
+nav a{color:#c9c2a8;text-decoration:none;text-align:center;padding:10px 4px 8px;font-size:12px;font-weight:800}
+nav a span{display:block;font-size:20px}
+#modal{position:fixed;inset:0;z-index:80;background:rgba(3,4,12,.78);display:none;place-items:end center;padding:14px}
+#modal.open{display:grid}
+.sheet{background:linear-gradient(170deg,#17204a,#0a0f2a);border:1px solid rgba(255,210,130,.5);border-radius:22px;max-width:520px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.7)}
+.sheet img{width:100%;height:190px;object-fit:cover;display:block}
+.sheet .in{padding:18px}.sheet h2{font-size:25px}.sheet .controls{background:rgba(0,0,0,.3);border-radius:12px;padding:12px;margin:12px 0;color:#e8dfc4}
+.pulse{animation:pulse 1.6s ease-in-out 3}@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,210,130,.45)}}
+footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-height:1.6}
 </style>
 </head>
-<body>
-  <h1>🎮 Free Offline Games</h1>
-  <p class="sub">🌙 The Midnight Arcade collection — 31 free games, play in browser or download the offline app. Designed by Muse + ChatGPT + Grok, built for G.</p>
-  <p style="text-align:center;margin:0 auto 22px;max-width:560px"><a class="btn" href="midnight-arcade.apk" download>📱 Download Free Offline Games app (Android, works offline)</a></p>
-  <div class="grid"><a class="card flagship" href="../castlefall-siege/" data-game="castlefall-siege"><img class="game-icon" src="icons/castlefall-siege.webp" alt="Castlefall Siege icon" width="88" height="88" loading="lazy" decoding="async"><h3>Castlefall Siege 🏰 NEW</h3><p>Catapult physics destruction: 40 castles, 5 worlds, fire/bomb/triple/frost shot, upgrades &amp; stars.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-diner/" data-game="midnight-diner"><img class="game-icon" src="icons/midnight-diner.webp" alt="Midnight Diner icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Diner 🍔 NEW</h3><p>Cooking time-management: diner, sushi &amp; patisserie venues, patience &amp; tips, staff, upgrades, story.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../starfall-runner/" data-game="starfall-runner"><img class="game-icon" src="icons/starfall-runner.webp" alt="Starfall Runner icon" width="88" height="88" loading="lazy" decoding="async"><h3>Starfall Runner 🌠 NEW</h3><p>Story platformer: 5 worlds, 30 levels, double-jump/dash/glide/stomp unlocks, bosses, star lanterns.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../deadfall-homestead/" data-game="deadfall-homestead"><img class="game-icon" src="icons/deadfall-homestead.webp" alt="Deadfall Homestead icon" width="88" height="88" loading="lazy" decoding="async"><h3>Deadfall Homestead ⭐</h3><p>2D survival: build your base, scavenge 7 zones, craft, fight infected, survive raids.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-cards/" data-game="midnight-cards"><img class="game-icon" src="icons/midnight-cards.webp" alt="Midnight Cards icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Cards 🃏 NEW</h3><p>Walk-in card club: Klondike, Hearts &amp; Hold'em vs AI rivals, daily challenge, tournaments, shop.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../emberhold-defense/" data-game="emberhold-defense"><img class="game-icon" src="icons/emberhold-defense.webp" alt="Emberhold Defense icon" width="88" height="88" loading="lazy" decoding="async"><h3>Emberhold Defense ⭐</h3><p>Tower defense across 4 worlds: 24 story levels, 7 towers, hero Seraphine, bosses, endless.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../moonlight-acres/" data-game="moonlight-acres"><img class="game-icon" src="icons/moonlight-acres.webp" alt="Moonlight Acres icon" width="88" height="88" loading="lazy" decoding="async"><h3>Moonlight Acres 🌙 NEW</h3><p>Farming life sim: 4 seasons, crops &amp; animals, cooking, market, villagers, festivals, farm/village/forest/lake.</p><div class="meta" data-medal="moonlight-acres">—</div></a><a class="card flagship" href="../moondeep-delve/" data-game="moondeep-delve"><img class="game-icon" src="icons/moondeep-delve.webp" alt="Moondeep Delve icon" width="88" height="88" loading="lazy" decoding="async"><h3>Moondeep Delve 🌙 NEW</h3><p>Procedural dungeon RPG: 5 biomes, bosses, loot rarity, skills, merchant &amp; permadeath mode.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../candy-kingdom/" data-game="candy-kingdom"><img class="game-icon" src="icons/candy-kingdom.webp" alt="Sugarfall Kingdom icon" width="88" height="88" loading="lazy" decoding="async"><h3>Sugarfall Kingdom 🍬 NEW</h3><p>Match-3 across 5 candy worlds: 40 levels, boss fights, striped/wrapped/colour bombs, boosters &amp; daily rewards.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../timber-empire/" data-game="timber-empire"><img class="game-icon" src="icons/timber-empire.webp" alt="Timber Empire icon" width="88" height="88" loading="lazy" decoding="async"><h3>Timber Empire ⭐</h3><p>Walk, chop, backpack, base sell, workers, factory, double all.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-ludo/" data-game="midnight-ludo"><img class="game-icon" src="icons/midnight-ludo.webp" alt="Midnight Ludo icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Ludo ⭐</h3><p>2-4 players, league rivals, themes/dice shop.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-pool/" data-game="midnight-pool"><img class="game-icon" src="icons/midnight-pool.webp" alt="Midnight Pool Masters icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Pool Masters ⭐</h3><p>Real 8/9-ball rules, league, cue shop, venues.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../nightline-express/" data-game="nightline-express"><img class="game-icon" src="icons/nightline-express.webp" alt="Nightline Express icon" width="88" height="88" loading="lazy" decoding="async"><h3>Nightline Express ⭐</h3><p>Drive the Harbour Night Mail: physics, signals, stations.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../lanternwatch/" data-game="lanternwatch"><img class="game-icon" src="icons/lanternwatch.webp" alt="Lanternwatch icon" width="88" height="88" loading="lazy" decoding="async"><h3>Lanternwatch ⭐</h3><p>Lighthouse keeper: beam, bells, rescue boats vs dark vessels.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../money-tycoon/" data-game="money-tycoon"><img class="game-icon" src="icons/money-tycoon.webp" alt="Money Tycoon icon" width="88" height="88" loading="lazy" decoding="async"><h3>Money Tycoon ⭐</h3><p>Walk the district: buy plots, build shops, stock shelves, serve customers.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-fishing/" data-game="midnight-fishing"><img class="game-icon" src="icons/midnight-fishing.webp" alt="Midnight Fishing icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Fishing: Harbor ⭐</h3><p>Walk Old Moon Harbor, sail, cast & reel, crates to icehouse/auction/smokehouse, crew & contracts.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../motherlode-mine/" data-game="motherlode-mine"><img class="game-icon" src="icons/motherlode-mine.webp" alt="Motherlode Midnight Mine icon" width="88" height="88" loading="lazy" decoding="async"><h3>Motherlode: Midnight Mine ⭐</h3><p>Dig, sell ore, upgrade pod, reach 666m core. Add-on expansions.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-chess/" data-game="midnight-chess"><img class="game-icon" src="icons/midnight-chess.webp" alt="Midnight Chess icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Chess ⭐</h3><p>12-opponent circuit, Training Academy, puzzles, add-on packs, themes shop.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../apex-drift-afterlight/" data-game="apex-drift-afterlight"><img class="game-icon" src="icons/apex-drift-afterlight.webp" alt="Apex Drift Afterlight icon" width="88" height="88" loading="lazy" decoding="async"><h3>Apex Drift: Afterlight Rally ⭐ FLAGSHIP</h3><p>Career campaign: 3 districts, Mara &amp; rival Rook, garage tuning, medals, ghost duel. Chapter 1 playable now.</p><div class="meta" data-medal>—</div></a>
-    <section class="panel" id="passportCard">
-      <h2>🛂 Arcade Passport</h2>
-      <div id="passportBody" class="muted">Welcome to Free Offline Games — the Midnight Arcade, G. Play any game to earn your first XP, medals and tokens.</div>
-    </section>
-    <section class="panel" id="dailyCard">
-      <h2>📅 Daily Challenge</h2>
-      <div id="dailyBody" class="muted"></div>
-    </section>
-    <div class="row">
-      <button class="btn" id="surpriseBtn">🎲 Surprise me</button>
-      <button class="btn alt" id="surpriseChallengeBtn">⚡ Surprise Challenge</button>
-    </div>
-    <a class="card" data-game="deep-sea-salvage" href="/deep-sea-salvage/">
-      <img class="game-icon" src="icons/deep-sea-salvage.webp" alt="Deep Sea Salvage icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Deep Sea Salvage</div>
-      <p class="desc">Flagship finale: dive the wreck, grapple treasure, bank it before oxygen runs out.</p>
-      <span class="tag">NEW · PREMIUM · GAME 12 · FINALE</span>
-          <span class="medal" data-medal="deep-sea-salvage"></span>
-    </a>
-    <a class="card" data-game="forklift-frenzy" href="/forklift-frenzy/">
-      <img class="game-icon" src="icons/forklift-frenzy.webp" alt="Forklift Frenzy icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Forklift Frenzy</div>
-      <p class="desc">Random warehouse every run. Lift, carry, deliver, do not drop the load.</p>
-      <span class="tag">NEW · PREMIUM · GAME 11</span>
-          <span class="medal" data-medal="forklift-frenzy"></span>
-    </a>
-    <a class="card" data-game="big-air-bmx" href="/big-air-bmx/">
-      <img class="game-icon" src="icons/big-air-bmx.webp" alt="Big Air Bmx icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Big Air BMX</div>
-      <p class="desc">Random dirt track every run. Flips, tailwhips, barspins, big air finale.</p>
-      <span class="tag">NEW · PREMIUM · GAME 10</span>
-          <span class="medal" data-medal="big-air-bmx"></span>
-    </a>
-    <a class="card" data-game="ten-pin-rush" href="/ten-pin-rush/">
-      <img class="game-icon" src="icons/ten-pin-rush.webp" alt="Ten Pin Rush icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Ten Pin Rush</div>
-      <p class="desc">90-second bowling: hook into the pocket, strikes, spares, golden pins.</p>
-      <span class="tag">NEW · PREMIUM · GAME 9</span>
-          <span class="medal" data-medal="ten-pin-rush"></span>
-    </a>
-    <a class="card" data-game="penalty-panic" href="/penalty-panic/">
-      <img class="game-icon" src="icons/penalty-panic.webp" alt="Penalty Panic icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Penalty Panic</div>
-      <p class="desc">Swipe penalties past an ever-smarter keeper. Curl, top bins, sudden death.</p>
-      <span class="tag">NEW · PREMIUM · GAME 8</span>
-          <span class="medal" data-medal="penalty-panic"></span>
-    </a>
-    <a class="card" data-game="bankshot" href="/bankshot/">
-      <img class="game-icon" src="icons/bankshot.webp" alt="Bankshot icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Bankshot Masters</div>
-      <p class="desc">12 pool trick-shot levels: called pockets, bank shots, combos. Earn 36 stars.</p>
-      <span class="tag">NEW · PREMIUM · GAME 7</span>
-          <span class="medal" data-medal="bankshot"></span>
-    </a>
-    <a class="card" data-game="apex-drift" href="/apex-drift/">
-      <img class="game-icon" src="icons/apex-drift.webp" alt="Apex Drift icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Apex Drift: Night Circuit</div>
-      <p class="desc">Wet night circuit drifting. Hold drift through bends, chain combos, hit checkpoints, dodge barriers.</p>
-      <span class="tag">NEW · PREMIUM · GAME 6</span>
-          <span class="medal" data-medal="apex-drift"></span>
-    </a>
-    <a class="card" data-game="harbor-run" href="/harbor-run/">
-      <img class="game-icon" src="icons/harbor-run.webp" alt="Harbor Run icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Harbor Run: Storm Wake</div>
-      <p class="desc">Pseudo-3D speedboat checkpoint race through a stormy harbour. Steer through gates, dodge rocks, beat the clock.</p>
-      <span class="tag">NEW · PREMIUM · GAME 5</span>
-          <span class="medal" data-medal="harbor-run"></span>
-    </a>
-    <a class="card" data-game="clayline" href="/clayline/">
-      <img class="game-icon" src="icons/clayline.webp" alt="Clayline icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Clayline: Trap Breaker</div>
-      <p class="desc">Dusk countryside clay shooting. Drag the reticle, release to fire, shatter spinning clays and golden bonuses.</p>
-      <span class="tag">NEW · PREMIUM · GAME 4</span>
-          <span class="medal" data-medal="clayline"></span>
-    </a>
-    <a class="card" data-game="streetball" href="/streetball/">
-      <img class="game-icon" src="icons/streetball.webp" alt="Streetball icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Streetball: Buzzer Beater</div>
-      <p class="desc">Floodlit 60-second shooting challenge. Drag back, release, swish for bonuses and build your streak.</p>
-      <span class="tag">NEW · PREMIUM · GAME 3</span>
-          <span class="medal" data-medal="streetball"></span>
-    </a>
-    <a class="card" data-game="pocket-pool" href="/pocket-pool/">
-      <img class="game-icon" src="icons/pocket-pool.webp" alt="Pocket Pool icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Pocket Pool</div>
-      <p class="desc">Realistic 90-second table-clear challenge. Drag back from the cue ball, release, and pot every ball before the clock runs out.</p>
-      <span class="tag">NEW · GAME 2</span>
-          <span class="medal" data-medal="pocket-pool"></span>
-    </a>
-    <a class="card" data-game="rocket-jubilee" href="../rocket-jubilee/">
-      <img class="game-icon" src="icons/rocket-jubilee.webp" alt="Rocket Jubilee icon" width="88" height="88" loading="lazy" decoding="async">
-      <div class="name">Rocket Jubilee</div>
-      <p class="desc">One-tap fireworks launcher. Thread every golden ring, light up the skyline.</p>
-      <span class="tag">FIREWORKS</span>
-          <span class="medal" data-medal="rocket-jubilee"></span>
-    </a>
-    <section class="panel">
-      <h2>🏆 Achievements</h2>
-      <div id="achievements"></div>
-    </section>
-    <section class="panel">
-      <h2>🎁 Collection Shelf</h2>
-      <p class="muted">Cosmetics bought with Arcade Tokens you earn by playing. No purchases, ever.</p>
-      <div class="shelf" id="shelf" style="margin-top:12px"></div>
-    </section>
-    <section class="panel">
-      <h2>💾 Passport Backup</h2>
-      <p class="muted">Export your profile JSON, or paste one here to import it.</p>
-      <textarea id="profileJson" placeholder="Your passport JSON appears here…"></textarea>
-      <div class="row">
-        <button class="btn alt" id="exportBtn">Export</button>
-        <button class="btn alt" id="importBtn">Import</button>
-      </div>
-      <p class="muted" id="backupMsg" style="margin-top:8px"></p>
-    </section>
-  </div>
-  <footer>playfreeofflinegames.pages.dev · Free Offline Games · the Midnight Arcade collection</footer>
-<script src="passport.js"></script>
+<body id="top">
+<header>
+<h1>🎮 Free Offline Games</h1>
+<p class="sub">🌙 The Midnight Arcade — flagship world games first, experiments in the Lab. Free, no sign-up, works offline. Designed by Muse + ChatGPT + Grok, built for G.</p>
+</header>
+<div class="wrap">
+<div class="hero" id="hero" role="button" tabindex="0" aria-label="Featured game"></div>
+<div class="row">
+<button class="btn" id="surpriseBtn">🎲 Surprise me</button>
+<a class="btn alt" href="midnight-arcade.apk" download>📱 Android app</a>
+</div>
+<section id="dailySec"><h2>📅 Daily Challenge</h2><div class="panel" id="dailyBody"></div></section>
+<section id="continueSec" hidden><h2>▶ Continue Playing</h2><p class="hint">Your most recent game.</p><div class="grid" id="continueGrid"></div></section>
+<section id="discover">
+<h2>🔎 Discover</h2><p class="hint" id="countHint"></p>
+<input type="search" id="search" placeholder="Search games…" aria-label="Search games">
+<div class="tabs" id="tabs"></div>
+<div class="grid" id="grid"></div>
+<p class="muted" id="noResults" hidden style="padding:16px 0">No games match — try another search.</p>
+</section>
+<section id="passportSec"><h2>🛂 Arcade Passport</h2>
+<div class="panel"><div id="passportBody" class="muted"></div></div></section>
+<section><h2>🏆 Achievements</h2><div class="panel" id="achievements"></div></section>
+<section><h2>🎁 Collection Shelf</h2><p class="muted" style="margin-bottom:12px">Cosmetics bought with tokens you earn by playing. No purchases, ever.</p><div class="shelf" id="shelf"></div></section>
+<section><h2>💾 Passport Backup</h2><div class="panel">
+<p class="muted">Export your profile JSON, or paste one here to import it.</p>
+<textarea id="profileJson" placeholder="Your passport JSON appears here…"></textarea>
+<div class="row"><button class="btn alt" id="exportBtn">Export</button><button class="btn alt" id="importBtn">Import</button></div>
+<p class="muted" id="backupMsg"></p></div></section>
+</div>
+<footer>Free Offline Games · the Midnight Arcade collection<br>Flagship &amp; Premium games are complete. Lab games are beta experiments — tell us which deserve promotion.</footer>
+<nav>
+<a href="#top"><span>🏠</span>Home</a><a href="#discover"><span>🔎</span>Discover</a>
+<a href="#continueSec"><span>🎮</span>My Games</a><a href="#passportSec"><span>🛂</span>Passport</a>
+</nav>
+<div id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+<script src="passport.js?v=qa1"></script>
 <script>
-(function () {
-  var P = window.ArcadePassport;
-  var MEDAL_ICON = { bronze: "🥉 Bronze medal", silver: "🥈 Silver medal", gold: "🥇 Gold medal" };
-  function pretty(id) { return id.replace(/-/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
-  function render() {
-    var p = P.load(), rank = P.rankFor(p.xp);
-    var medalCount = Object.keys(p.medals).length;
-    document.getElementById("passportBody").innerHTML =
-      "<strong style='font-size:20px;color:#ffd98a'>" + rank.title + "</strong>" +
-      "<div class='xpbar'><div style='width:" + Math.round(rank.progress * 100) + "%'></div></div>" +
-      "<div>" + p.xp + " XP" + (rank.nextAt ? " · " + (rank.nextAt - p.xp) + " to " + rank.nextTitle : " · max rank") + "</div>" +
-      "<div class='stats'><span>🏅 " + medalCount + " / " + P.GAMES.length + " medals</span>" +
-      "<span>🪙 " + p.tokens + " tokens</span>" +
-      "<span>🏆 " + Object.keys(p.achievements).length + " / " + P.ACHIEVEMENTS.length + " achievements</span></div>" +
-      (p.xp === 0 ? "<p style='margin-top:8px'>Welcome, G — your passport is blank and ready. Finish a game to stamp page one.</p>" : "");
-    var d = P.dailyChallenge();
-    var done = p.daily.date === d.date && p.daily.done;
-    document.getElementById("dailyBody").innerHTML =
-      "<p><strong style='color:#ffd98a'>" + pretty(d.game) + "</strong> — " + d.variation + "</p>" +
-      "<p style='margin:6px 0 12px'>" + (done ? "✅ Completed today. Come back tomorrow!" : "Same challenge all day. Bonus: +150 XP, +15 tokens.") + "</p>" +
-      "<a class='btn' href='" + d.url + "'>" + (done ? "Play again" : "Play today's challenge") + "</a>";
-    document.querySelectorAll("[data-medal]").forEach(function (el) {
-      var g = el.getAttribute("data-medal");
-      el.textContent = p.medals[g] ? MEDAL_ICON[p.medals[g]] + (p.best[g] ? " · best " + p.best[g] : "")
-                                   : (p.completed[g] ? "✅ Completed" : "");
-    });
-    document.getElementById("achievements").innerHTML = P.ACHIEVEMENTS.map(function (a) {
-      var got = !!p.achievements[a.id];
-      return "<div class='ach" + (got ? "" : " locked") + "'><div class='ic'>" + a.icon + "</div>" +
-        "<div><strong>" + a.name + "</strong>" + (got ? " ✅" : " 🔒") +
-        "<div class='muted'>" + a.desc + "</div></div></div>";
-    }).join("");
-    document.getElementById("shelf").innerHTML = P.COSMETICS.map(function (c) {
-      var owned = p.cosmetics.indexOf(c.id) >= 0;
-      return "<div class='item" + (owned ? "" : " locked") + "'><div class='ic'>" + c.icon + "</div>" +
-        "<div><strong>" + c.name + "</strong></div>" +
-        (owned ? "<div class='muted'>Owned ✅</div>"
-               : "<button data-buy='" + c.id + "'" + (p.tokens < c.cost ? " disabled" : "") + ">🪙 " + c.cost + " tokens</button>") +
-        "</div>";
-    }).join("");
-    document.querySelectorAll("[data-buy]").forEach(function (b) {
-      b.addEventListener("click", function () { if (P.buyCosmetic(b.getAttribute("data-buy"))) render(); });
-    });
+var MANIFEST={
+ "version": "qa1",
+ "count": 31,
+ "games": [
+  {
+   "slug": "timber-empire",
+   "title": "Timber Empire",
+   "genre": "World Sim",
+   "hook": "Chop, haul, hire, build empire",
+   "controls": "Joystick/WASD walk \u00b7 CHOP button \u00b7 tap buildings",
+   "tier": "flagship",
+   "status": "complete",
+   "url": "../timber-empire/",
+   "icon": "icons/timber-empire.webp"
+  },
+  {
+   "slug": "motherlode-mine",
+   "title": "Motherlode Mine",
+   "genre": "World Sim",
+   "hook": "Dig deep, haul ore, get rich",
+   "controls": "Joystick/WASD \u00b7 MINE button \u00b7 ride the lift",
+   "tier": "flagship",
+   "status": "complete",
+   "url": "../motherlode-mine/",
+   "icon": "icons/motherlode-mine.webp"
+  },
+  {
+   "slug": "nightline-express",
+   "title": "Nightline Express",
+   "genre": "Simulation",
+   "hook": "Drive trains, obey signals, deliver",
+   "controls": "Tap depot stations \u00b7 throttle/brake controls",
+   "tier": "flagship",
+   "status": "complete",
+   "url": "../nightline-express/",
+   "icon": "icons/nightline-express.webp"
+  },
+  {
+   "slug": "midnight-pool",
+   "title": "Midnight Pool",
+   "genre": "Sport",
+   "hook": "Real pool rules, league rivals",
+   "controls": "Walk club \u00b7 drag cue to aim, release to strike",
+   "tier": "flagship",
+   "status": "complete",
+   "url": "../midnight-pool/",
+   "icon": "icons/midnight-pool.webp"
+  },
+  {
+   "slug": "money-tycoon",
+   "title": "Money Tycoon",
+   "genre": "World Sim",
+   "hook": "Build shops, stock shelves, profit",
+   "controls": "Joystick/WASD \u00b7 tap plots, crates, till",
+   "tier": "flagship",
+   "status": "complete",
+   "url": "../money-tycoon/",
+   "icon": "icons/money-tycoon.webp"
+  },
+  {
+   "slug": "midnight-chess",
+   "title": "Midnight Chess",
+   "genre": "Board",
+   "hook": "Academy, rivals, puzzles, training",
+   "controls": "Walk academy \u00b7 tap piece, tap square",
+   "tier": "flagship",
+   "status": "complete",
+   "url": "../midnight-chess/",
+   "icon": "icons/midnight-chess.webp"
+  },
+  {
+   "slug": "midnight-fishing",
+   "title": "Midnight Fishing: Harbor",
+   "genre": "World Sim",
+   "hook": "Sail, catch, auction your fish",
+   "controls": "Joystick/WASD \u00b7 tap boat \u00b7 cast & reel timing",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../midnight-fishing/",
+   "icon": "icons/midnight-fishing.webp"
+  },
+  {
+   "slug": "lanternwatch",
+   "title": "Lanternwatch",
+   "genre": "Simulation",
+   "hook": "Keep the light, save the ships",
+   "controls": "Drag beam \u00b7 focus slider \u00b7 bell button",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../lanternwatch/",
+   "icon": "icons/lanternwatch.webp"
+  },
+  {
+   "slug": "apex-drift-afterlight",
+   "title": "Apex Drift: Afterlight",
+   "genre": "Racing",
+   "hook": "Story rally campaign, rival ghost",
+   "controls": "Touch pedals/steer or arrow keys",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../apex-drift-afterlight/",
+   "icon": "icons/apex-drift-afterlight.webp"
+  },
+  {
+   "slug": "midnight-ludo",
+   "title": "Midnight Ludo",
+   "genre": "Board",
+   "hook": "League Ludo vs AI rivals",
+   "controls": "Tap dice \u00b7 tap pawn to move",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../midnight-ludo/",
+   "icon": "icons/midnight-ludo.webp"
+  },
+  {
+   "slug": "midnight-cards",
+   "title": "Midnight Cards",
+   "genre": "Cards",
+   "hook": "Solitaire, Hearts, Hold'em club",
+   "controls": "Tap tables \u00b7 tap cards/chips",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../midnight-cards/",
+   "icon": "icons/midnight-cards.webp"
+  },
+  {
+   "slug": "moonlight-acres",
+   "title": "Moonlight Acres",
+   "genre": "Life Sim",
+   "hook": "Farm seasons, animals, village life",
+   "controls": "Joystick/WASD \u00b7 Use button",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../moonlight-acres/",
+   "icon": "icons/moonlight-acres.webp"
+  },
+  {
+   "slug": "emberhold-defense",
+   "title": "Emberhold Defense",
+   "genre": "Strategy",
+   "hook": "Tower defense, four worlds, bosses",
+   "controls": "Tap plot to build \u00b7 tap abilities",
+   "tier": "premium",
+   "status": "complete",
+   "url": "../emberhold-defense/",
+   "icon": "icons/emberhold-defense.webp"
+  },
+  {
+   "slug": "candy-kingdom",
+   "title": "Sugarfall Kingdom",
+   "genre": "Puzzle",
+   "hook": "Match-3 across five candy worlds",
+   "controls": "Swipe candies to swap",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../candy-kingdom/",
+   "icon": "icons/candy-kingdom.webp"
+  },
+  {
+   "slug": "deadfall-homestead",
+   "title": "Deadfall Homestead",
+   "genre": "Survival",
+   "hook": "Build base, scavenge, survive raids",
+   "controls": "Joystick/WASD \u00b7 USE/FIGHT buttons",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../deadfall-homestead/",
+   "icon": "icons/deadfall-homestead.webp"
+  },
+  {
+   "slug": "moondeep-delve",
+   "title": "Moondeep Delve",
+   "genre": "RPG",
+   "hook": "Procedural dungeon, loot, bosses",
+   "controls": "Joystick/WASD \u00b7 attack button",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../moondeep-delve/",
+   "icon": "icons/moondeep-delve.webp"
+  },
+  {
+   "slug": "starfall-runner",
+   "title": "Starfall Runner",
+   "genre": "Platformer",
+   "hook": "Relight lanterns across five worlds",
+   "controls": "On-screen buttons / arrows + Space",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../starfall-runner/",
+   "icon": "icons/starfall-runner.webp"
+  },
+  {
+   "slug": "midnight-diner",
+   "title": "Midnight Diner",
+   "genre": "Time Mgmt",
+   "hook": "Cook fast, keep customers happy",
+   "controls": "Tap dishes to cook \u00b7 tap tables to serve",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../midnight-diner/",
+   "icon": "icons/midnight-diner.webp"
+  },
+  {
+   "slug": "castlefall-siege",
+   "title": "Castlefall Siege",
+   "genre": "Physics",
+   "hook": "Catapult castles to rubble",
+   "controls": "Drag back to aim, release to fire",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../castlefall-siege/",
+   "icon": "icons/castlefall-siege.webp"
+  },
+  {
+   "slug": "rocket-jubilee",
+   "title": "Rocket Jubilee",
+   "genre": "Arcade",
+   "hook": "One-tap fireworks through rings",
+   "controls": "Tap to launch, tap to burst",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../rocket-jubilee/",
+   "icon": "icons/rocket-jubilee.webp"
+  },
+  {
+   "slug": "pocket-pool",
+   "title": "Pocket Pool",
+   "genre": "Sport",
+   "hook": "90-second table-clear challenge",
+   "controls": "Drag back from cue ball, release",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../pocket-pool/",
+   "icon": "icons/pocket-pool.webp"
+  },
+  {
+   "slug": "streetball",
+   "title": "Streetball",
+   "genre": "Sport",
+   "hook": "60-second shooting streak challenge",
+   "controls": "Drag back, release to shoot",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../streetball/",
+   "icon": "icons/streetball.webp"
+  },
+  {
+   "slug": "clayline",
+   "title": "Clayline",
+   "genre": "Sport",
+   "hook": "Break clays at dusk",
+   "controls": "Drag reticle, release to fire",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../clayline/",
+   "icon": "icons/clayline.webp"
+  },
+  {
+   "slug": "harbor-run",
+   "title": "Harbor Run",
+   "genre": "Racing",
+   "hook": "Speedboat checkpoint storm race",
+   "controls": "Touch steer / arrow keys",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../harbor-run/",
+   "icon": "icons/harbor-run.webp"
+  },
+  {
+   "slug": "apex-drift",
+   "title": "Apex Drift",
+   "genre": "Racing",
+   "hook": "Wet night circuit drifting",
+   "controls": "Touch steer/pedals or arrows",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../apex-drift/",
+   "icon": "icons/apex-drift.webp"
+  },
+  {
+   "slug": "bankshot",
+   "title": "Bankshot Masters",
+   "genre": "Puzzle",
+   "hook": "12 pool trick-shot levels",
+   "controls": "Drag to aim, release to shoot",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../bankshot/",
+   "icon": "icons/bankshot.webp"
+  },
+  {
+   "slug": "penalty-panic",
+   "title": "Penalty Panic",
+   "genre": "Sport",
+   "hook": "Beat the ever-smarter keeper",
+   "controls": "Swipe up from ball to shoot",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../penalty-panic/",
+   "icon": "icons/penalty-panic.webp"
+  },
+  {
+   "slug": "ten-pin-rush",
+   "title": "Ten Pin Rush",
+   "genre": "Sport",
+   "hook": "90-second strike bowling",
+   "controls": "Drag to position \u00b7 swipe up to roll",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../ten-pin-rush/",
+   "icon": "icons/ten-pin-rush.webp"
+  },
+  {
+   "slug": "big-air-bmx",
+   "title": "Big Air BMX",
+   "genre": "Sport",
+   "hook": "Flips and tricks, random track",
+   "controls": "Hold PEDAL \u00b7 trick buttons in air",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../big-air-bmx/",
+   "icon": "icons/big-air-bmx.webp"
+  },
+  {
+   "slug": "forklift-frenzy",
+   "title": "Forklift Frenzy",
+   "genre": "Arcade",
+   "hook": "Lift, carry, deliver, don't drop",
+   "controls": "Joystick drive \u00b7 FORKS up/down",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../forklift-frenzy/",
+   "icon": "icons/forklift-frenzy.webp"
+  },
+  {
+   "slug": "deep-sea-salvage",
+   "title": "Deep Sea Salvage",
+   "genre": "Arcade",
+   "hook": "Dive wrecks before oxygen ends",
+   "controls": "Touch steer \u00b7 grapple button",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../deep-sea-salvage/",
+   "icon": "icons/deep-sea-salvage.webp"
   }
-  document.getElementById("surpriseBtn").addEventListener("click", function () { location.href = P.surprise(false).url; });
-  document.getElementById("surpriseChallengeBtn").addEventListener("click", function () { location.href = P.surprise(true).url; });
-  document.getElementById("exportBtn").addEventListener("click", function () {
-    document.getElementById("profileJson").value = P.exportProfile();
-    document.getElementById("backupMsg").textContent = "Copy this JSON somewhere safe.";
-  });
-  document.getElementById("importBtn").addEventListener("click", function () {
-    try { P.importProfile(document.getElementById("profileJson").value); render();
-      document.getElementById("backupMsg").textContent = "Passport imported ✅";
-    } catch (e) { document.getElementById("backupMsg").textContent = "That JSON is not a valid passport."; }
-  });
-  render();
+ ]
+};
+(function(){
+"use strict";
+var P=window.ArcadePassport, games=MANIFEST.games;
+var bySlug={};games.forEach(function(g){bySlug[g.slug]=g});
+var MEDAL={bronze:"🥉 Bronze",silver:"🥈 Silver",gold:"🥇 Gold"};
+var filter="All",query="";
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function card(g,p){
+ var medal=p.medals[g.slug]?MEDAL[p.medals[g.slug]]+(p.best[g.slug]?" · best "+p.best[g.slug]:""):(p.completed[g.slug]?"✅ Completed":"");
+ return '<a class="card" href="'+g.url+'" data-slug="'+g.slug+'"><img src="'+g.icon+'" alt="" loading="lazy" decoding="async">'
+ +'<div class="in"><h3>'+esc(g.title)+'</h3><p class="hook">'+esc(g.hook)+'</p>'
+ +'<span class="badge genre">'+esc(g.genre)+'</span><span class="badge'+(g.status==="beta"?" beta":"")+'">'
+ +(g.tier==="flagship"?"⭐ FLAGSHIP":g.tier==="premium"?"PREMIUM":"🧪 LAB · BETA")+'</span>'
+ +'<span class="medal">'+medal+'</span></div></a>';
+}
+function renderGrid(){
+ var p=P.load();
+ var list=games.filter(function(g){
+   var okF=filter==="All"||(filter==="Flagship"&&g.tier==="flagship")||(filter==="Premium"&&g.tier==="premium")
+     ||(filter==="Lab"&&g.tier==="lab")||g.genre===filter;
+   var okQ=!query||(g.title+" "+g.genre+" "+g.hook).toLowerCase().indexOf(query)>=0;
+   return okF&&okQ;
+ });
+ document.getElementById("grid").innerHTML=list.map(function(g){return card(g,p)}).join("");
+ document.getElementById("noResults").hidden=list.length>0;
+ document.getElementById("countHint").textContent=games.length+" games · "
+   +games.filter(function(g){return g.tier==="flagship"}).length+" flagship · "
+   +games.filter(function(g){return g.tier==="premium"}).length+" premium · "
+   +games.filter(function(g){return g.tier==="lab"}).length+" in the Lab";
+ bindCards();
+}
+function openModal(g){
+ var m=document.getElementById("modal");
+ document.getElementById("sheet").innerHTML='<img src="'+g.icon+'" alt=""><div class="in"><h2>'+esc(g.title)+'</h2>'
+ +'<p class="muted" style="margin-top:6px">'+esc(g.hook)+' · '+esc(g.genre)+' · '+(g.status==="beta"?"Beta — still being polished":"Complete")+'</p>'
+ +'<div class="controls"><b>🎮 Controls</b><br>'+esc(g.controls)+'</div>'
+ +'<a class="play" href="'+g.url+'">▶ Play now</a> <button class="play" style="background:rgba(255,255,255,.12);color:#f5ecd7" id="closeModal">Close</button></div>';
+ m.classList.add("open");
+ document.getElementById("closeModal").onclick=closeModal;
+}
+function closeModal(){document.getElementById("modal").classList.remove("open")}
+document.getElementById("modal").addEventListener("click",function(e){if(e.target.id==="modal")closeModal()});
+function bindCards(){
+ document.querySelectorAll(".card[data-slug]").forEach(function(a){
+  a.addEventListener("click",function(e){e.preventDefault();openModal(bySlug[a.getAttribute("data-slug")])});
+ });
+}
+var tabs=["All","Flagship","Premium","Lab"];
+games.forEach(function(g){if(tabs.indexOf(g.genre)<0)tabs.push(g.genre)});
+document.getElementById("tabs").innerHTML=tabs.map(function(t){
+ return '<button class="tab'+(t==="All"?" on":"")+'" data-tab="'+esc(t)+'">'+esc(t)+'</button>'}).join("");
+document.querySelectorAll(".tab").forEach(function(b){b.onclick=function(){
+ filter=b.getAttribute("data-tab");
+ document.querySelectorAll(".tab").forEach(function(x){x.classList.toggle("on",x===b)});renderGrid();}});
+document.getElementById("search").addEventListener("input",function(e){query=e.target.value.trim().toLowerCase();renderGrid()});
+function render(){
+ var p=P.load(),rank=P.rankFor(p.xp);
+ var featured=games.filter(function(g){return g.tier==="flagship"});
+ var f=featured[Math.floor(Date.now()/864e5)%featured.length];
+ var hero=document.getElementById("hero");
+ hero.innerHTML='<img src="'+f.icon+'" alt=""><div class="shade"><span class="badge">⭐ FEATURED FLAGSHIP</span><h2>'+esc(f.title)+'</h2><p>'+esc(f.hook)+'</p><span><span class="play">▶ Play</span></span></div>';
+ hero.onclick=function(){openModal(f)};
+ if(!localStorage.getItem("fog-seen")){hero.classList.add("pulse");localStorage.setItem("fog-seen","1")}
+ var d=P.dailyChallenge(),dg=bySlug[d.game],done=p.daily.date===d.date&&p.daily.done;
+ document.getElementById("dailyBody").innerHTML='<p><strong style="color:#ffd98a">'+esc(dg?dg.title:d.game)+'</strong> — '+esc(d.variation)+'</p>'
+  +'<p class="muted" style="margin:6px 0 12px">'+(done?"✅ Completed today. Come back tomorrow!":"Same challenge all day. Bonus: +150 XP, +15 tokens.")+'</p>'
+  +'<a class="btn" href="'+d.url+'">'+(done?"Play again":"Play today's challenge")+'</a>';
+ if(p.lastGame&&bySlug[p.lastGame]){
+   document.getElementById("continueSec").hidden=false;
+   document.getElementById("continueGrid").innerHTML=card(bySlug[p.lastGame],p);
+ }
+ document.getElementById("passportBody").innerHTML="<strong style='font-size:20px;color:#ffd98a'>"+rank.title+"</strong>"
+  +"<div class='xpbar'><div style='width:"+Math.round(rank.progress*100)+"%'></div></div>"
+  +"<div>"+p.xp+" XP"+(rank.nextAt?" · "+(rank.nextAt-p.xp)+" to "+rank.nextTitle:" · max rank")+"</div>"
+  +"<div class='stats'><span>🏅 "+Object.keys(p.medals).length+" / "+P.GAMES.length+" medals</span><span>🪙 "+p.tokens+" tokens</span>"
+  +"<span>🏆 "+Object.keys(p.achievements).length+" / "+P.ACHIEVEMENTS.length+" achievements</span></div>"
+  +(p.xp===0?"<p style='margin-top:8px'>Welcome, G — finish a game to stamp page one.</p>":"");
+ document.getElementById("achievements").innerHTML=P.ACHIEVEMENTS.map(function(a){
+  var got=!!p.achievements[a.id];
+  return "<div class='ach"+(got?"":" locked")+"'><div style='font-size:26px'>"+a.icon+"</div><div><strong>"+a.name+"</strong>"+(got?" ✅":" 🔒")+"<div class='muted'>"+a.desc+"</div></div></div>"}).join("");
+ document.getElementById("shelf").innerHTML=P.COSMETICS.map(function(c){
+  var owned=p.cosmetics.indexOf(c.id)>=0;
+  return "<div class='item"+(owned?"":" locked")+"'><div style='font-size:34px'>"+c.icon+"</div><div><strong>"+c.name+"</strong></div>"
+   +(owned?"<div class='muted'>Owned ✅</div>":"<button data-buy='"+c.id+"'"+(p.tokens<c.cost?" disabled":"")+">🪙 "+c.cost+" tokens</button>")+"</div>"}).join("");
+ document.querySelectorAll("[data-buy]").forEach(function(b){b.onclick=function(){if(P.buyCosmetic(b.getAttribute("data-buy"))){render();renderGrid()}}});
+ renderGrid();
+}
+document.getElementById("surpriseBtn").onclick=function(){location.href=P.surprise(false).url};
+document.getElementById("exportBtn").onclick=function(){
+ document.getElementById("profileJson").value=P.exportProfile();
+ document.getElementById("backupMsg").textContent="Copy this JSON somewhere safe."};
+document.getElementById("importBtn").onclick=function(){
+ try{P.importProfile(document.getElementById("profileJson").value);render();
+ document.getElementById("backupMsg").textContent="Passport imported ✅";}
+ catch(e){document.getElementById("backupMsg").textContent="That JSON is not a valid passport."}};
+render();
 })();
 </script>
 </body>

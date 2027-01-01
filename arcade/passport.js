@@ -128,7 +128,7 @@
     var h = 0; for (var i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) >>> 0;
     var game = GAMES[h % GAMES.length];
     var variation = VARIATIONS[Math.floor(h / GAMES.length) % VARIATIONS.length];
-    var route = "/" + game + "/";
+    var route = "../" + game + "/";
     return { date: d, game: game, variation: variation,
              url: route + "?seed=" + d.replace(/-/g, "") + "&challenge=daily" };
   }
@@ -136,7 +136,7 @@
     var p = load();
     var pool = GAMES.filter(function (g) { return g !== p.lastGame; });
     var game = pool[Math.floor(Math.random() * pool.length)];
-    var route = "/" + game + "/";
+    var route = "../" + game + "/";
     if (challenge) {
       var v = VARIATIONS[Math.floor(Math.random() * VARIATIONS.length)];
       return { game: game, variation: v,

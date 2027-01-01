@@ -1,6 +1,6 @@
 {
- "version": "qa1",
- "count": 31,
+ "version": "hub3",
+ "count": 32,
  "games": [
   {
    "slug": "timber-empire",
@@ -11,7 +11,19 @@
    "tier": "flagship",
    "status": "complete",
    "url": "../timber-empire/",
-   "icon": "icons/timber-empire.webp"
+   "icon": "icons/timber-empire.webp",
+   "sizeKB": 135,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim",
+    "flagship",
+    "world"
+   ]
   },
   {
    "slug": "motherlode-mine",
@@ -22,7 +34,19 @@
    "tier": "flagship",
    "status": "complete",
    "url": "../motherlode-mine/",
-   "icon": "icons/motherlode-mine.webp"
+   "icon": "icons/motherlode-mine.webp",
+   "sizeKB": 153,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim",
+    "flagship",
+    "world"
+   ]
   },
   {
    "slug": "nightline-express",
@@ -33,7 +57,18 @@
    "tier": "flagship",
    "status": "complete",
    "url": "../nightline-express/",
-   "icon": "icons/nightline-express.webp"
+   "icon": "icons/nightline-express.webp",
+   "sizeKB": 174,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "simulation",
+    "flagship"
+   ]
   },
   {
    "slug": "midnight-pool",
@@ -44,7 +79,19 @@
    "tier": "flagship",
    "status": "complete",
    "url": "../midnight-pool/",
-   "icon": "icons/midnight-pool.webp"
+   "icon": "icons/midnight-pool.webp",
+   "sizeKB": 188,
+   "session": "2\u201310 min",
+   "players": "1\u20132 players",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "flagship",
+    "quick"
+   ]
   },
   {
    "slug": "money-tycoon",
@@ -55,7 +102,19 @@
    "tier": "flagship",
    "status": "complete",
    "url": "../money-tycoon/",
-   "icon": "icons/money-tycoon.webp"
+   "icon": "icons/money-tycoon.webp",
+   "sizeKB": 97,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim",
+    "flagship",
+    "world"
+   ]
   },
   {
    "slug": "midnight-chess",
@@ -66,7 +125,18 @@
    "tier": "flagship",
    "status": "complete",
    "url": "../midnight-chess/",
-   "icon": "icons/midnight-chess.webp"
+   "icon": "icons/midnight-chess.webp",
+   "sizeKB": 98,
+   "session": "5\u201320 min",
+   "players": "1\u20132 players",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "board",
+    "flagship"
+   ]
   },
   {
    "slug": "midnight-fishing",
@@ -77,7 +147,20 @@
    "tier": "premium",
    "status": "complete",
    "url": "../midnight-fishing/",
-   "icon": "icons/midnight-fishing.webp"
+   "icon": "icons/midnight-fishing.webp",
+   "sizeKB": 174,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "world sim",
+    "premium",
+    "cosy",
+    "world"
+   ]
   },
   {
    "slug": "lanternwatch",
@@ -88,7 +171,19 @@
    "tier": "premium",
    "status": "complete",
    "url": "../lanternwatch/",
-   "icon": "icons/lanternwatch.webp"
+   "icon": "icons/lanternwatch.webp",
+   "sizeKB": 93,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "simulation",
+    "premium",
+    "cosy"
+   ]
   },
   {
    "slug": "apex-drift-afterlight",
@@ -99,7 +194,19 @@
    "tier": "premium",
    "status": "complete",
    "url": "../apex-drift-afterlight/",
-   "icon": "icons/apex-drift-afterlight.webp"
+   "icon": "icons/apex-drift-afterlight.webp",
+   "sizeKB": 71,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "racing",
+    "premium",
+    "quick"
+   ]
   },
   {
    "slug": "midnight-ludo",
@@ -110,7 +217,18 @@
    "tier": "premium",
    "status": "complete",
    "url": "../midnight-ludo/",
-   "icon": "icons/midnight-ludo.webp"
+   "icon": "icons/midnight-ludo.webp",
+   "sizeKB": 84,
+   "session": "5\u201320 min",
+   "players": "1\u20134 players",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "board",
+    "premium"
+   ]
   },
   {
    "slug": "midnight-cards",
@@ -121,7 +239,18 @@
    "tier": "premium",
    "status": "complete",
    "url": "../midnight-cards/",
-   "icon": "icons/midnight-cards.webp"
+   "icon": "icons/midnight-cards.webp",
+   "sizeKB": 85,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "cards",
+    "premium"
+   ]
   },
   {
    "slug": "moonlight-acres",
@@ -132,7 +261,19 @@
    "tier": "premium",
    "status": "complete",
    "url": "../moonlight-acres/",
-   "icon": "icons/moonlight-acres.webp"
+   "icon": "icons/moonlight-acres.webp",
+   "sizeKB": 96,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "life sim",
+    "premium",
+    "cosy"
+   ]
   },
   {
    "slug": "emberhold-defense",
@@ -143,7 +284,18 @@
    "tier": "premium",
    "status": "complete",
    "url": "../emberhold-defense/",
-   "icon": "icons/emberhold-defense.webp"
+   "icon": "icons/emberhold-defense.webp",
+   "sizeKB": 85,
+   "session": "10\u201320 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "strategy",
+    "premium"
+   ]
   },
   {
    "slug": "candy-kingdom",
@@ -154,7 +306,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../candy-kingdom/",
-   "icon": "icons/candy-kingdom.webp"
+   "icon": "icons/candy-kingdom.webp",
+   "sizeKB": 64,
+   "session": "3\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "puzzle",
+    "lab",
+    "cosy"
+   ]
   },
   {
    "slug": "deadfall-homestead",
@@ -165,7 +329,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../deadfall-homestead/",
-   "icon": "icons/deadfall-homestead.webp"
+   "icon": "icons/deadfall-homestead.webp",
+   "sizeKB": 57,
+   "session": "10+ min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "survival",
+    "lab",
+    "world"
+   ]
   },
   {
    "slug": "moondeep-delve",
@@ -176,7 +352,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../moondeep-delve/",
-   "icon": "icons/moondeep-delve.webp"
+   "icon": "icons/moondeep-delve.webp",
+   "sizeKB": 46,
+   "session": "10+ min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "rpg",
+    "lab",
+    "world"
+   ]
   },
   {
    "slug": "starfall-runner",
@@ -187,7 +375,18 @@
    "tier": "lab",
    "status": "beta",
    "url": "../starfall-runner/",
-   "icon": "icons/starfall-runner.webp"
+   "icon": "icons/starfall-runner.webp",
+   "sizeKB": 49,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "platformer",
+    "lab"
+   ]
   },
   {
    "slug": "midnight-diner",
@@ -198,7 +397,18 @@
    "tier": "lab",
    "status": "beta",
    "url": "../midnight-diner/",
-   "icon": "icons/midnight-diner.webp"
+   "icon": "icons/midnight-diner.webp",
+   "sizeKB": 58,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "time mgmt",
+    "lab"
+   ]
   },
   {
    "slug": "castlefall-siege",
@@ -209,7 +419,18 @@
    "tier": "lab",
    "status": "beta",
    "url": "../castlefall-siege/",
-   "icon": "icons/castlefall-siege.webp"
+   "icon": "icons/castlefall-siege.webp",
+   "sizeKB": 65,
+   "session": "3\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "physics",
+    "lab"
+   ]
   },
   {
    "slug": "rocket-jubilee",
@@ -220,7 +441,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../rocket-jubilee/",
-   "icon": "icons/rocket-jubilee.webp"
+   "icon": "icons/rocket-jubilee.webp",
+   "sizeKB": 27,
+   "session": "1\u20135 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "arcade",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "pocket-pool",
@@ -231,7 +464,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../pocket-pool/",
-   "icon": "icons/pocket-pool.webp"
+   "icon": "icons/pocket-pool.webp",
+   "sizeKB": 37,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "streetball",
@@ -242,7 +487,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../streetball/",
-   "icon": "icons/streetball.webp"
+   "icon": "icons/streetball.webp",
+   "sizeKB": 29,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "clayline",
@@ -253,7 +510,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../clayline/",
-   "icon": "icons/clayline.webp"
+   "icon": "icons/clayline.webp",
+   "sizeKB": 28,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "harbor-run",
@@ -264,7 +533,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../harbor-run/",
-   "icon": "icons/harbor-run.webp"
+   "icon": "icons/harbor-run.webp",
+   "sizeKB": 37,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "racing",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "apex-drift",
@@ -275,7 +556,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../apex-drift/",
-   "icon": "icons/apex-drift.webp"
+   "icon": "icons/apex-drift.webp",
+   "sizeKB": 46,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "racing",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "bankshot",
@@ -286,7 +579,18 @@
    "tier": "lab",
    "status": "beta",
    "url": "../bankshot/",
-   "icon": "icons/bankshot.webp"
+   "icon": "icons/bankshot.webp",
+   "sizeKB": 27,
+   "session": "3\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "puzzle",
+    "lab"
+   ]
   },
   {
    "slug": "penalty-panic",
@@ -297,7 +601,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../penalty-panic/",
-   "icon": "icons/penalty-panic.webp"
+   "icon": "icons/penalty-panic.webp",
+   "sizeKB": 32,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "ten-pin-rush",
@@ -308,7 +624,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../ten-pin-rush/",
-   "icon": "icons/ten-pin-rush.webp"
+   "icon": "icons/ten-pin-rush.webp",
+   "sizeKB": 32,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "big-air-bmx",
@@ -319,7 +647,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../big-air-bmx/",
-   "icon": "icons/big-air-bmx.webp"
+   "icon": "icons/big-air-bmx.webp",
+   "sizeKB": 55,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "forklift-frenzy",
@@ -330,7 +670,19 @@
    "tier": "lab",
    "status": "beta",
    "url": "../forklift-frenzy/",
-   "icon": "icons/forklift-frenzy.webp"
+   "icon": "icons/forklift-frenzy.webp",
+   "sizeKB": 35,
+   "session": "1\u20135 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "arcade",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "deep-sea-salvage",
@@ -341,7 +693,42 @@
    "tier": "lab",
    "status": "beta",
    "url": "../deep-sea-salvage/",
-   "icon": "icons/deep-sea-salvage.webp"
+   "icon": "icons/deep-sea-salvage.webp",
+   "sizeKB": 35,
+   "session": "1\u20135 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "arcade",
+    "lab",
+    "quick"
+   ]
+  },
+  {
+   "slug": "timber-3d",
+   "title": "Timber Empire 3D Lab",
+   "genre": "World Sim 3D",
+   "hook": "Real 3D forest, auto-chop, cows",
+   "controls": "Joystick/WASD walk \u00b7 walk near trees/cows/base to auto-interact",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../timber-3d/",
+   "icon": "icons/timber-3d.webp",
+   "sizeKB": 595,
+   "session": "10+ min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim 3d",
+    "lab",
+    "world"
+   ]
   }
  ]
 }

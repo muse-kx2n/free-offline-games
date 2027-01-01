@@ -5,15 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Free Offline Games — Midnight Arcade</title>
 <meta name="description" content="Free Offline Games: the Midnight Arcade collection. Flagship world games, premium titles and a Lab of experiments. No sign-up, play free in your browser, works offline.">
-<script src="boot.js?v=qa1"></script>
+<script src="boot.js?v=qa1"></script><script src="save-guard.js?v=sg1"></script>
 <style>
 *{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
 body{min-height:100svh;padding:0 0 92px;color:#f5ecd7;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
 background:radial-gradient(120% 50% at 50% -5%,#2b3a6e 0,transparent 60%),radial-gradient(90% 45% at 90% 105%,#5a2a4e 0,transparent 55%),linear-gradient(180deg,#0a0f2a,#070a1d 55%,#05060f)}
-header{padding:26px 18px 6px;text-align:center;max-width:1060px;margin:auto}
+header{padding:26px 18px 6px;text-align:center;max-width:1280px;margin:auto}
 h1{font-size:clamp(32px,8vw,52px);letter-spacing:.4px;text-shadow:0 0 28px rgba(255,190,80,.45)}
 .sub{color:#c9c2a8;margin:8px auto 16px;font-size:15px;max-width:560px;line-height:1.45}
-.wrap{max-width:1060px;margin:auto;padding:0 14px}
+.wrap{max-width:1280px;margin:auto;padding:0 14px}
+.banner{margin:14px 0;padding:13px 16px;border-radius:16px;text-align:center;font-weight:800;background:linear-gradient(90deg,rgba(240,184,78,.22),rgba(120,200,180,.18));border:1px solid rgba(255,210,130,.5)}
+.rail{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.rail .card{flex:0 0 68%;scroll-snap-align:start}
+@media(min-width:700px){.rail .card{flex-basis:31%}}
+@media(min-width:1100px){.rail .card{flex-basis:23%}}
+.card{position:relative}
+.card.wide{grid-column:span 2}.card.wide img{aspect-ratio:2.6}
+.fav{position:absolute;top:8px;right:8px;z-index:3;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,210,130,.6);background:rgba(5,8,24,.72);color:#fff;font-size:21px;cursor:pointer}
+.fav.on{color:#ff7d9c}
+.meta{color:#a9a38c;font-size:12px;margin-top:6px;line-height:1.5}
+.stars button{background:none;border:0;font-size:30px;cursor:pointer;color:#6b6f8a;padding:4px;min-width:44px;min-height:44px}
+.stars button.on{color:#ffd98a}
+.similar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.similar a{color:inherit;text-decoration:none;font-size:12px;font-weight:700}
+.similar img{width:100%;aspect-ratio:1.3;object-fit:cover;border-radius:10px;display:block}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.1);font-size:11px;margin:2px 3px 2px 0}
 .hero{position:relative;border-radius:22px;overflow:hidden;border:1px solid rgba(255,210,130,.45);box-shadow:0 18px 44px rgba(0,0,0,.55);cursor:pointer;background:#101736}
 .hero img{width:100%;height:230px;object-fit:cover;display:block;filter:saturate(1.1)}
 .hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(4,6,18,.92));display:flex;flex-direction:column;justify-content:flex-end;padding:18px}
@@ -64,13 +80,19 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <p class="sub">🌙 The Midnight Arcade — flagship world games first, experiments in the Lab. Free, no sign-up, works offline. Designed by Muse + ChatGPT + Grok, built for G.</p>
 </header>
 <div class="wrap">
+<div class="banner">🚫 No ads &nbsp;·&nbsp; 🔓 No account &nbsp;·&nbsp; 💸 Free forever &nbsp;·&nbsp; 📴 Works offline &nbsp;·&nbsp; 💾 Progress saves on your device</div>
+<section id="continueSec" hidden style="margin-top:6px"><h2>▶ Continue / Recently Played</h2><p class="hint">Jump straight back in — from your local progress.</p><div class="rail" id="continueGrid"></div></section>
+<section id="favSec" hidden><h2>❤️ Your Favourites</h2><div class="rail" id="favGrid"></div></section>
 <div class="hero" id="hero" role="button" tabindex="0" aria-label="Featured game"></div>
 <div class="row">
 <button class="btn" id="surpriseBtn">🎲 Surprise me</button>
 <a class="btn alt" href="midnight-arcade.apk" download>📱 Android app</a>
 </div>
 <section id="dailySec"><h2>📅 Daily Challenge</h2><div class="panel" id="dailyBody"></div></section>
-<section id="continueSec" hidden><h2>▶ Continue Playing</h2><p class="hint">Your most recent game.</p><div class="grid" id="continueGrid"></div></section>
+<section><h2>🏗️ Build &amp; Grow</h2><p class="hint">Worlds that grow with you.</p><div class="rail" id="rail-build"></div></section>
+<section><h2>⚡ Quick Thrills</h2><p class="hint">In and out in minutes.</p><div class="rail" id="rail-thrill"></div></section>
+<section><h2>🧠 Brain &amp; Board</h2><p class="hint">Think, plan, outsmart.</p><div class="rail" id="rail-brain"></div></section>
+<section><h2>🌙 Cosy &amp; Story</h2><p class="hint">Slow down, settle in.</p><div class="rail" id="rail-cosy"></div></section>
 <section id="discover">
 <h2>🔎 Discover</h2><p class="hint" id="countHint"></p>
 <input type="search" id="search" placeholder="Search games…" aria-label="Search games">
@@ -82,8 +104,11 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <div class="panel"><div id="passportBody" class="muted"></div></div></section>
 <section><h2>🏆 Achievements</h2><div class="panel" id="achievements"></div></section>
 <section><h2>🎁 Collection Shelf</h2><p class="muted" style="margin-bottom:12px">Cosmetics bought with tokens you earn by playing. No purchases, ever.</p><div class="shelf" id="shelf"></div></section>
-<section><h2>💾 Passport Backup</h2><div class="panel">
-<p class="muted">Export your profile JSON, or paste one here to import it.</p>
+<section><h2>💾 Save Backup — all games</h2><div class="panel">
+<p class="muted">Progress auto-saves on this device/browser and flushes when you leave a game (look for “Saved ✓”). Web, reserve domain and the APK each keep separate storage — use this backup to move ALL game saves + Passport between them.</p>
+<div class="row"><button class="btn" id="dlSavesBtn">⬇ Download all saves</button><label class="btn alt" style="cursor:pointer">⬆ Import saves file<input type="file" id="savesFile" accept=".json,application/json" hidden></label></div>
+<p class="muted" id="savesMsg"></p>
+<p class="muted">Passport only: export your profile JSON, or paste one here to import it.</p>
 <textarea id="profileJson" placeholder="Your passport JSON appears here…"></textarea>
 <div class="row"><button class="btn alt" id="exportBtn">Export</button><button class="btn alt" id="importBtn">Import</button></div>
 <p class="muted" id="backupMsg"></p></div></section>
@@ -97,8 +122,8 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <script src="passport.js?v=qa1"></script>
 <script>
 var MANIFEST={
- "version": "qa1",
- "count": 31,
+ "version": "hub3",
+ "count": 32,
  "games": [
   {
    "slug": "timber-empire",
@@ -109,7 +134,19 @@ var MANIFEST={
    "tier": "flagship",
    "status": "complete",
    "url": "../timber-empire/",
-   "icon": "icons/timber-empire.webp"
+   "icon": "icons/timber-empire.webp",
+   "sizeKB": 135,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim",
+    "flagship",
+    "world"
+   ]
   },
   {
    "slug": "motherlode-mine",
@@ -120,7 +157,19 @@ var MANIFEST={
    "tier": "flagship",
    "status": "complete",
    "url": "../motherlode-mine/",
-   "icon": "icons/motherlode-mine.webp"
+   "icon": "icons/motherlode-mine.webp",
+   "sizeKB": 153,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim",
+    "flagship",
+    "world"
+   ]
   },
   {
    "slug": "nightline-express",
@@ -131,7 +180,18 @@ var MANIFEST={
    "tier": "flagship",
    "status": "complete",
    "url": "../nightline-express/",
-   "icon": "icons/nightline-express.webp"
+   "icon": "icons/nightline-express.webp",
+   "sizeKB": 174,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "simulation",
+    "flagship"
+   ]
   },
   {
    "slug": "midnight-pool",
@@ -142,7 +202,19 @@ var MANIFEST={
    "tier": "flagship",
    "status": "complete",
    "url": "../midnight-pool/",
-   "icon": "icons/midnight-pool.webp"
+   "icon": "icons/midnight-pool.webp",
+   "sizeKB": 188,
+   "session": "2\u201310 min",
+   "players": "1\u20132 players",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "flagship",
+    "quick"
+   ]
   },
   {
    "slug": "money-tycoon",
@@ -153,7 +225,19 @@ var MANIFEST={
    "tier": "flagship",
    "status": "complete",
    "url": "../money-tycoon/",
-   "icon": "icons/money-tycoon.webp"
+   "icon": "icons/money-tycoon.webp",
+   "sizeKB": 97,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim",
+    "flagship",
+    "world"
+   ]
   },
   {
    "slug": "midnight-chess",
@@ -164,7 +248,18 @@ var MANIFEST={
    "tier": "flagship",
    "status": "complete",
    "url": "../midnight-chess/",
-   "icon": "icons/midnight-chess.webp"
+   "icon": "icons/midnight-chess.webp",
+   "sizeKB": 98,
+   "session": "5\u201320 min",
+   "players": "1\u20132 players",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "board",
+    "flagship"
+   ]
   },
   {
    "slug": "midnight-fishing",
@@ -175,7 +270,20 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../midnight-fishing/",
-   "icon": "icons/midnight-fishing.webp"
+   "icon": "icons/midnight-fishing.webp",
+   "sizeKB": 174,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "world sim",
+    "premium",
+    "cosy",
+    "world"
+   ]
   },
   {
    "slug": "lanternwatch",
@@ -186,7 +294,19 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../lanternwatch/",
-   "icon": "icons/lanternwatch.webp"
+   "icon": "icons/lanternwatch.webp",
+   "sizeKB": 93,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "simulation",
+    "premium",
+    "cosy"
+   ]
   },
   {
    "slug": "apex-drift-afterlight",
@@ -197,7 +317,19 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../apex-drift-afterlight/",
-   "icon": "icons/apex-drift-afterlight.webp"
+   "icon": "icons/apex-drift-afterlight.webp",
+   "sizeKB": 71,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "racing",
+    "premium",
+    "quick"
+   ]
   },
   {
    "slug": "midnight-ludo",
@@ -208,7 +340,18 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../midnight-ludo/",
-   "icon": "icons/midnight-ludo.webp"
+   "icon": "icons/midnight-ludo.webp",
+   "sizeKB": 84,
+   "session": "5\u201320 min",
+   "players": "1\u20134 players",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "board",
+    "premium"
+   ]
   },
   {
    "slug": "midnight-cards",
@@ -219,7 +362,18 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../midnight-cards/",
-   "icon": "icons/midnight-cards.webp"
+   "icon": "icons/midnight-cards.webp",
+   "sizeKB": 85,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "cards",
+    "premium"
+   ]
   },
   {
    "slug": "moonlight-acres",
@@ -230,7 +384,19 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../moonlight-acres/",
-   "icon": "icons/moonlight-acres.webp"
+   "icon": "icons/moonlight-acres.webp",
+   "sizeKB": 96,
+   "session": "10+ min \u00b7 endless",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "life sim",
+    "premium",
+    "cosy"
+   ]
   },
   {
    "slug": "emberhold-defense",
@@ -241,7 +407,18 @@ var MANIFEST={
    "tier": "premium",
    "status": "complete",
    "url": "../emberhold-defense/",
-   "icon": "icons/emberhold-defense.webp"
+   "icon": "icons/emberhold-defense.webp",
+   "sizeKB": 85,
+   "session": "10\u201320 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "strategy",
+    "premium"
+   ]
   },
   {
    "slug": "candy-kingdom",
@@ -252,7 +429,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../candy-kingdom/",
-   "icon": "icons/candy-kingdom.webp"
+   "icon": "icons/candy-kingdom.webp",
+   "sizeKB": 64,
+   "session": "3\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "puzzle",
+    "lab",
+    "cosy"
+   ]
   },
   {
    "slug": "deadfall-homestead",
@@ -263,7 +452,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../deadfall-homestead/",
-   "icon": "icons/deadfall-homestead.webp"
+   "icon": "icons/deadfall-homestead.webp",
+   "sizeKB": 57,
+   "session": "10+ min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "survival",
+    "lab",
+    "world"
+   ]
   },
   {
    "slug": "moondeep-delve",
@@ -274,7 +475,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../moondeep-delve/",
-   "icon": "icons/moondeep-delve.webp"
+   "icon": "icons/moondeep-delve.webp",
+   "sizeKB": 46,
+   "session": "10+ min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "rpg",
+    "lab",
+    "world"
+   ]
   },
   {
    "slug": "starfall-runner",
@@ -285,7 +498,18 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../starfall-runner/",
-   "icon": "icons/starfall-runner.webp"
+   "icon": "icons/starfall-runner.webp",
+   "sizeKB": 49,
+   "session": "5\u201315 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "cosy",
+   "tags": [
+    "platformer",
+    "lab"
+   ]
   },
   {
    "slug": "midnight-diner",
@@ -296,7 +520,18 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../midnight-diner/",
-   "icon": "icons/midnight-diner.webp"
+   "icon": "icons/midnight-diner.webp",
+   "sizeKB": 58,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "time mgmt",
+    "lab"
+   ]
   },
   {
    "slug": "castlefall-siege",
@@ -307,7 +542,18 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../castlefall-siege/",
-   "icon": "icons/castlefall-siege.webp"
+   "icon": "icons/castlefall-siege.webp",
+   "sizeKB": 65,
+   "session": "3\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "physics",
+    "lab"
+   ]
   },
   {
    "slug": "rocket-jubilee",
@@ -318,7 +564,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../rocket-jubilee/",
-   "icon": "icons/rocket-jubilee.webp"
+   "icon": "icons/rocket-jubilee.webp",
+   "sizeKB": 27,
+   "session": "1\u20135 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "arcade",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "pocket-pool",
@@ -329,7 +587,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../pocket-pool/",
-   "icon": "icons/pocket-pool.webp"
+   "icon": "icons/pocket-pool.webp",
+   "sizeKB": 37,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "streetball",
@@ -340,7 +610,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../streetball/",
-   "icon": "icons/streetball.webp"
+   "icon": "icons/streetball.webp",
+   "sizeKB": 29,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "clayline",
@@ -351,7 +633,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../clayline/",
-   "icon": "icons/clayline.webp"
+   "icon": "icons/clayline.webp",
+   "sizeKB": 28,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "harbor-run",
@@ -362,7 +656,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../harbor-run/",
-   "icon": "icons/harbor-run.webp"
+   "icon": "icons/harbor-run.webp",
+   "sizeKB": 37,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "racing",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "apex-drift",
@@ -373,7 +679,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../apex-drift/",
-   "icon": "icons/apex-drift.webp"
+   "icon": "icons/apex-drift.webp",
+   "sizeKB": 46,
+   "session": "3\u20138 min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "racing",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "bankshot",
@@ -384,7 +702,18 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../bankshot/",
-   "icon": "icons/bankshot.webp"
+   "icon": "icons/bankshot.webp",
+   "sizeKB": 27,
+   "session": "3\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "brain",
+   "tags": [
+    "puzzle",
+    "lab"
+   ]
   },
   {
    "slug": "penalty-panic",
@@ -395,7 +724,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../penalty-panic/",
-   "icon": "icons/penalty-panic.webp"
+   "icon": "icons/penalty-panic.webp",
+   "sizeKB": 32,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "ten-pin-rush",
@@ -406,7 +747,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../ten-pin-rush/",
-   "icon": "icons/ten-pin-rush.webp"
+   "icon": "icons/ten-pin-rush.webp",
+   "sizeKB": 32,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "big-air-bmx",
@@ -417,7 +770,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../big-air-bmx/",
-   "icon": "icons/big-air-bmx.webp"
+   "icon": "icons/big-air-bmx.webp",
+   "sizeKB": 55,
+   "session": "2\u201310 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "sport",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "forklift-frenzy",
@@ -428,7 +793,19 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../forklift-frenzy/",
-   "icon": "icons/forklift-frenzy.webp"
+   "icon": "icons/forklift-frenzy.webp",
+   "sizeKB": 35,
+   "session": "1\u20135 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "arcade",
+    "lab",
+    "quick"
+   ]
   },
   {
    "slug": "deep-sea-salvage",
@@ -439,7 +816,42 @@ var MANIFEST={
    "tier": "lab",
    "status": "beta",
    "url": "../deep-sea-salvage/",
-   "icon": "icons/deep-sea-salvage.webp"
+   "icon": "icons/deep-sea-salvage.webp",
+   "sizeKB": 35,
+   "session": "1\u20135 min",
+   "players": "1 player",
+   "input": "Touch / mouse",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "thrill",
+   "tags": [
+    "arcade",
+    "lab",
+    "quick"
+   ]
+  },
+  {
+   "slug": "timber-3d",
+   "title": "Timber Empire 3D Lab",
+   "genre": "World Sim 3D",
+   "hook": "Real 3D forest, auto-chop, cows",
+   "controls": "Joystick/WASD walk \u00b7 walk near trees/cows/base to auto-interact",
+   "tier": "lab",
+   "status": "beta",
+   "url": "../timber-3d/",
+   "icon": "icons/timber-3d.webp",
+   "sizeKB": 595,
+   "session": "10+ min",
+   "players": "1 player",
+   "input": "Touch + keyboard",
+   "save": "Auto-save on device",
+   "offline": true,
+   "mood": "build",
+   "tags": [
+    "world sim 3d",
+    "lab",
+    "world"
+   ]
   }
  ]
 };
@@ -449,14 +861,25 @@ var P=window.ArcadePassport, games=MANIFEST.games;
 var bySlug={};games.forEach(function(g){bySlug[g.slug]=g});
 var MEDAL={bronze:"🥉 Bronze",silver:"🥈 Silver",gold:"🥇 Gold"};
 var filter="All",query="";
+var HUBKEY="fog-hub-v3";
+function hub(){try{return JSON.parse(localStorage.getItem(HUBKEY))||{}}catch(e){return{}}}
+function hubSave(s){try{localStorage.setItem(HUBKEY,JSON.stringify(s))}catch(e){}}
+function recordPlay(slug){var s=hub();s.plays=s.plays||{};s.plays[slug]=(s.plays[slug]||0)+1;s.recent=[slug].concat((s.recent||[]).filter(function(x){return x!==slug})).slice(0,12);hubSave(s)}
+function isFav(slug){return (hub().favs||[]).indexOf(slug)>=0}
+window.__hubToggleFav=function(ev,slug){ev.preventDefault();ev.stopPropagation();var s=hub();s.favs=s.favs||[];var i=s.favs.indexOf(slug);if(i>=0)s.favs.splice(i,1);else s.favs.unshift(slug);hubSave(s);render();};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function card(g,p){
  var medal=p.medals[g.slug]?MEDAL[p.medals[g.slug]]+(p.best[g.slug]?" · best "+p.best[g.slug]:""):(p.completed[g.slug]?"✅ Completed":"");
- return '<a class="card" href="'+g.url+'" data-slug="'+g.slug+'"><img src="'+g.icon+'" alt="" loading="lazy" decoding="async">'
+ var s=hub(),plays=(s.plays||{})[g.slug]||0,rating=(s.ratings||{})[g.slug]||0;
+ return '<a class="card'+(g.tier==="flagship"?" wide":"")+'" href="'+g.url+'" data-slug="'+g.slug+'">'
+ +'<button class="fav'+(isFav(g.slug)?" on":"")+'" aria-label="Favourite '+esc(g.title)+'" onclick="__hubToggleFav(event,\''+g.slug+'\')">'+(isFav(g.slug)?"♥":"♡")+'</button>'
+ +'<img src="'+g.icon+'" alt="" loading="lazy" decoding="async">'
  +'<div class="in"><h3>'+esc(g.title)+'</h3><p class="hook">'+esc(g.hook)+'</p>'
  +'<span class="badge genre">'+esc(g.genre)+'</span><span class="badge'+(g.status==="beta"?" beta":"")+'">'
  +(g.tier==="flagship"?"⭐ FLAGSHIP":g.tier==="premium"?"PREMIUM":"🧪 LAB · BETA")+'</span>'
- +'<span class="medal">'+medal+'</span></div></a>';
+ +'<span class="medal">'+medal+'</span>'
+ +'<div class="meta">⏱ '+esc(g.session||"")+' · 👤 '+esc(g.players||"1 player")+' · 📦 '+(g.sizeKB||"?")+' KB · 📴 Offline'
+ +(plays?' · ▶ Played '+plays+'× on this device':'')+(rating?' · '+'★'.repeat(rating)+' your rating':'')+'</div></div></a>';
 }
 function renderGrid(){
  var p=P.load();
@@ -475,13 +898,28 @@ function renderGrid(){
  bindCards();
 }
 function openModal(g){
- var m=document.getElementById("modal");
+ var m=document.getElementById("modal"),s=hub(),rating=(s.ratings||{})[g.slug]||0,plays=(s.plays||{})[g.slug]||0;
+ var similar=games.filter(function(x){return x.slug!==g.slug&&(x.genre===g.genre||x.mood===g.mood)}).slice(0,3);
  document.getElementById("sheet").innerHTML='<img src="'+g.icon+'" alt=""><div class="in"><h2>'+esc(g.title)+'</h2>'
  +'<p class="muted" style="margin-top:6px">'+esc(g.hook)+' · '+esc(g.genre)+' · '+(g.status==="beta"?"Beta — still being polished":"Complete")+'</p>'
- +'<div class="controls"><b>🎮 Controls</b><br>'+esc(g.controls)+'</div>'
- +'<a class="play" href="'+g.url+'">▶ Play now</a> <button class="play" style="background:rgba(255,255,255,.12);color:#f5ecd7" id="closeModal">Close</button></div>';
+ +'<p style="margin-top:8px">'+(g.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join("")+'</p>'
+ +'<div class="controls"><b>🎮 How to play</b><br>'+esc(g.controls)+'</div>'
+ +'<p class="meta" style="font-size:13px">⏱ Session: '+esc(g.session||"")+'<br>👤 Players: '+esc(g.players||"1 player")
+ +'<br>🕹 Input: '+esc(g.input||"Touch / mouse")+'<br>💾 Save: '+esc(g.save||"Auto-save on device")
+ +'<br>📴 Offline: Yes, after first load<br>📦 Size: '+(g.sizeKB||"?")+' KB'
+ +(plays?'<br>▶ Played '+plays+'× on this device':'')+'</p>'
+ +'<div class="stars" aria-label="Your rating">'+[1,2,3,4,5].map(function(n){return '<button data-rate="'+n+'" class="'+(n<=rating?"on":"")+'" aria-label="'+n+' stars">★</button>'}).join("")+'<span class="muted">'+(rating?"Your rating":"Rate it (stored only on this device)")+'</span></div>'
+ +'<a class="play" id="playNow" href="'+g.url+'">▶ Play now</a> '
+ +'<button class="play" style="background:rgba(255,255,255,.12);color:#f5ecd7" id="favModal">'+(isFav(g.slug)?"♥ Favourited":"♡ Favourite")+'</button> '
+ +'<button class="play" style="background:rgba(255,255,255,.12);color:#f5ecd7" id="closeModal">Close</button>'
+ +(similar.length?'<h3 style="margin-top:16px">More like this</h3><div class="similar">'+similar.map(function(x){return '<a href="#" data-sim="'+x.slug+'"><img src="'+x.icon+'" alt="">'+esc(x.title)+'</a>'}).join("")+'</div>':"")
+ +'</div>';
  m.classList.add("open");
  document.getElementById("closeModal").onclick=closeModal;
+ document.getElementById("playNow").onclick=function(){recordPlay(g.slug)};
+ document.getElementById("favModal").onclick=function(ev){__hubToggleFav(ev,g.slug);openModal(g)};
+ document.querySelectorAll("[data-rate]").forEach(function(b){b.onclick=function(){var st=hub();st.ratings=st.ratings||{};st.ratings[g.slug]=+b.getAttribute("data-rate");hubSave(st);openModal(g);renderGrid();}});
+ document.querySelectorAll("[data-sim]").forEach(function(a){a.onclick=function(e){e.preventDefault();openModal(bySlug[a.getAttribute("data-sim")])}});
 }
 function closeModal(){document.getElementById("modal").classList.remove("open")}
 document.getElementById("modal").addEventListener("click",function(e){if(e.target.id==="modal")closeModal()});
@@ -510,10 +948,18 @@ function render(){
  document.getElementById("dailyBody").innerHTML='<p><strong style="color:#ffd98a">'+esc(dg?dg.title:d.game)+'</strong> — '+esc(d.variation)+'</p>'
   +'<p class="muted" style="margin:6px 0 12px">'+(done?"✅ Completed today. Come back tomorrow!":"Same challenge all day. Bonus: +150 XP, +15 tokens.")+'</p>'
   +'<a class="btn" href="'+d.url+'">'+(done?"Play again":"Play today's challenge")+'</a>';
- if(p.lastGame&&bySlug[p.lastGame]){
-   document.getElementById("continueSec").hidden=false;
-   document.getElementById("continueGrid").innerHTML=card(bySlug[p.lastGame],p);
- }
+ var s=hub(),recent=(s.recent||[]).filter(function(x){return bySlug[x]});
+ if(!recent.length&&p.lastGame&&bySlug[p.lastGame])recent=[p.lastGame];
+ document.getElementById("continueSec").hidden=!recent.length;
+ document.getElementById("continueGrid").innerHTML=recent.map(function(x){return card(bySlug[x],p)}).join("");
+ var favs=(s.favs||[]).filter(function(x){return bySlug[x]});
+ document.getElementById("favSec").hidden=!favs.length;
+ document.getElementById("favGrid").innerHTML=favs.map(function(x){return card(bySlug[x],p)}).join("");
+ ["build","thrill","brain","cosy"].forEach(function(mood){
+   var el=document.getElementById("rail-"+mood);if(!el)return;
+   var list=games.filter(function(g){return g.mood===mood||(mood==="cosy"&&(g.tags||[]).indexOf("cosy")>=0)});
+   el.innerHTML=list.map(function(g){return card(g,p)}).join("");});
+ bindCards();
  document.getElementById("passportBody").innerHTML="<strong style='font-size:20px;color:#ffd98a'>"+rank.title+"</strong>"
   +"<div class='xpbar'><div style='width:"+Math.round(rank.progress*100)+"%'></div></div>"
   +"<div>"+p.xp+" XP"+(rank.nextAt?" · "+(rank.nextAt-p.xp)+" to "+rank.nextTitle:" · max rank")+"</div>"
@@ -530,7 +976,11 @@ function render(){
  document.querySelectorAll("[data-buy]").forEach(function(b){b.onclick=function(){if(P.buyCosmetic(b.getAttribute("data-buy"))){render();renderGrid()}}});
  renderGrid();
 }
-document.getElementById("surpriseBtn").onclick=function(){location.href=P.surprise(false).url};
+document.getElementById("surpriseBtn").onclick=function(){var s=P.surprise(false);recordPlay(s.game||s.slug||"");location.href=s.url};
+if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("../sw.js").catch(function(){})}
+(function(){var prefetch=function(){var s=hub(),recent=(s.recent||[])[0],idx=recent?games.findIndex(function(g){return g.slug===recent}):0;
+ [1,2,3].forEach(function(n){var g=games[(Math.max(idx,0)+n)%games.length];var l=document.createElement("link");l.rel="prefetch";l.href=g.url;document.head.appendChild(l);});};
+ if(window.requestIdleCallback)requestIdleCallback(prefetch,{timeout:4000});else setTimeout(prefetch,2500);})();
 document.getElementById("exportBtn").onclick=function(){
  document.getElementById("profileJson").value=P.exportProfile();
  document.getElementById("backupMsg").textContent="Copy this JSON somewhere safe."};
@@ -540,6 +990,20 @@ document.getElementById("importBtn").onclick=function(){
  catch(e){document.getElementById("backupMsg").textContent="That JSON is not a valid passport."}};
 render();
 })();
+
+document.getElementById("dlSavesBtn").onclick=function(){
+ var blob=new Blob([SaveGuard.exportAll()],{type:"application/json"});
+ var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ a.download="free-offline-games-saves.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+ document.getElementById("savesMsg").textContent="All saves downloaded ✅ Keep the file safe.";};
+document.getElementById("savesFile").onchange=function(ev){
+ var f=ev.target.files[0];if(!f)return;var r=new FileReader();
+ r.onload=function(){try{var n=SaveGuard.importAll(String(r.result));
+  document.getElementById("savesMsg").textContent="Imported "+n+" saves ✅ Reloading…";
+  setTimeout(function(){location.reload()},700);}
+  catch(e){document.getElementById("savesMsg").textContent="That file is not a saves backup."}};
+ r.readAsText(f);};
+window.__saveNow=function(){try{var PP=window.ArcadePassport;PP.save(PP.load())}catch(e){}};
 </script>
 </body>
 </html>

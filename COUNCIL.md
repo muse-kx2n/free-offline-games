@@ -11,6 +11,11 @@ shops, and avatar worlds — **worlds first, menus second**.
 - **Muse** — product ownership, coordination, implementation, integration, deployment.
 - **ChatGPT** — senior co-designer: systems architecture, game design, progression, UX, production specs.
 - **Grok** — adversarial reviewer: code review, economic modelling, defect discovery, regression challenges.
+- **DeepSeek** — algorithm/invariants verifier (provisional): deterministic logic, property/fuzz tests, conservation proofs.
+- **Qwen** — coding + mobile UX/compatibility reviewer (provisional): touch controls, responsive layout, accessibility, Android QA.
+- **Mistral** — performance/offline/reliability reviewer (provisional): runtime budget, storage, APK/offline robustness.
+- **GLM** — independent reasoning/coding review (provisional; guest access, account domain-blocked).
+- Kimi seat pending: no email sign-up available (phone/Google only).
 
 Nobody gets automatic authority. Process: propose → independent critique →
 implement → automated tests + G's playtest decide acceptance. Disagreements are
@@ -49,9 +54,30 @@ regression test demonstrating the original defect.
 3. Nightline Express — Railway World (conditional; interlocking hardening)
 4. Midnight Pool club world + Midnight Chess Academy (engineering integration pass)
 5. Money Tycoon — Commercial Empire district
-6. Next: Pool physics/rules repair → Fishing Harbor → Apex Racing HQ → Ludo Social Hall
+6. Pool physics-2 (true spin, sliding/rolling, pocket jaws, 9-ball three-foul) + Nightline interlocking-1
+7. Grok Audit 02 fixes: bail-out anti-farm, transit resume, operator rebalance, supplier reservations, docs/ACCEPTANCE.md
+8. Midnight Fishing: Harbor (fishing-harbor-1) — Old Moon Harbor walkable world, livewell lots, icehouse/auction/smokehouse, crew, contracts, 12 missions
+9. Next: Apex Racing HQ → Ludo Social Hall → Deep Sea → Streetball
 
 Specs: `docs/chatgpt-world-standard-v2.md`, `docs/chatgpt-council-next-builds.md`.
+
+## Brand hierarchy
+
+**Free Offline Games** is the collection/brand/domain (playfreeofflinegames.pages.dev);
+**Midnight Arcade** is the in-collection hub identity; individual games keep their
+own names (Rocket Jubilee is a normal game, not the brand/domain).
+
+## Contribution format & rules
+
+- Every task: one accountable implementer + at least one independent reviewer;
+  reviewers cannot approve their own work; no direct production deploys by reviewer models.
+- Source of truth: this GitHub repo + PR/issue + `docs/council/DECISIONS.md`;
+  chat transcripts are not canonical records.
+- Contribution = issue/PR or patch with game, file, test evidence, before/after
+  economy numbers, regression test for fixes, release impact.
+- **No secrets ever**: no API keys, OAuth codes, session cookies, personal inbox
+  data or private account identifiers in repo, prompts, or council chats.
+- Model agreement is not acceptance; automated tests + G's playtest decide.
 
 ## Contributing code
 

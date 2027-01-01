@@ -129,3 +129,28 @@ canvas#game{position:absolute;inset:0;display:block;touch-action:none}
 .statBox{background:rgba(12,32,56,.85);border:1px solid rgba(150,205,255,.22);border-radius:14px;padding:11px;text-align:center}
 .statBox .v{font-size:21px;font-weight:1000}.statBox .k{font-size:10px;letter-spacing:.14em;color:#9fc6e8;font-weight:800}
 @media (max-height:640px){.title{font-size:36px}.menuBtn{padding:11px 14px}}
+
+/* Old Moon Harbor world */
+#harborWorld{position:fixed;inset:0;z-index:40;background:#0a1626;font-family:system-ui}
+#harborWorld.hidden{display:none}
+#harborCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#harborHud{position:absolute;top:8px;left:8px;right:8px;color:#ffe9c4;background:rgba(8,18,32,.82);
+ border:1px solid #8a6a3a;border-radius:12px;padding:8px 12px;font-size:14px;pointer-events:none}
+#harborToast{position:absolute;top:84px;left:50%;transform:translateX(-50%);background:rgba(20,32,52,.94);
+ color:#fff;padding:10px 16px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center}
+#harborToast.show{opacity:1}
+#harborPanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94vw);
+ max-height:82vh;overflow:auto;background:rgba(10,22,38,.97);color:#f2e8d8;border:1px solid #c9a45c;
+ border-radius:16px;padding:16px;z-index:5}
+#harborPanel.hidden{display:none}
+#harborPanel h2{margin:0 0 8px;color:#ffd98a}#harborPanel h3{color:#9fd8c9;margin:14px 0 6px}
+.hRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12);flex-wrap:wrap}
+.hBtn{background:#274a6e;color:#fff;border:1px solid #c9a45c;border-radius:10px;padding:9px 13px;font-weight:700;cursor:pointer}
+.hBtn:disabled{opacity:.45}.hBtn.big{display:block;width:100%;margin:7px 0;padding:13px;font-size:16px}
+#hClose{margin-top:14px;width:100%}
+#harborInteract{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);z-index:4;
+ background:#c9a45c;color:#1c1408;border:0;border-radius:999px;padding:14px 22px;font-size:17px;font-weight:900;cursor:pointer}
+#harborInteract.hidden{display:none}
+#harborJoy{position:absolute;left:22px;bottom:22px;width:118px;height:118px;border-radius:50%;
+ background:rgba(255,255,255,.10);border:2px solid rgba(255,233,196,.5);touch-action:none;z-index:4}
+#harborStick{position:absolute;left:34px;top:34px;width:50px;height:50px;border-radius:50%;background:rgba(255,217,138,.85)}

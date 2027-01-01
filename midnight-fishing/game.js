@@ -3,9 +3,9 @@
   'use strict';
   var D = window.MidnightFishingData;
   var SAVE_KEY = 'midnight-fishing-save-v1', PASSPORT_KEY = 'midnight-passport-v1';
-  function loadSave() { try { return D.normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) { return D.defaultSave(); } }
+  function loadSave() { if (window.HarborBridge) return D.normalizeSave(window.HarborBridge.initialSave()); try { return D.normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) { return D.defaultSave(); } }
   var save = loadSave();
-  function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+  function store() { if (window.HarborBridge) { window.HarborBridge.syncAngler(save); return; } try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
   function level() { return D.levelForXp(save.xp); }
   function stats() { return D.gearStats(save); }
   function lake() { return D.LAKES_BY_ID[save.lakeId]; }
@@ -803,7 +803,7 @@
       (lc.questDone ? '<br>⭐ Quest complete: <b>' + esc(lc.questDone.title) + '</b> +' + '🪙 ' + lc.questDone.reward +
         '<br><span style="color:#ffe9a8">🧔‍♂️ Bram: ' + esc(D.QUESTS[save.questStage].bram) + '</span>' : '') +
       '</p></div>' +
-      '<div class="btnRow"><button class="smallBtn gold" id="sellBtn" style="font-size:16px;padding:16px 8px">🪙 Sell · ' + lc.value + '</button>' +
+      '<div class="btnRow"><button class="smallBtn gold" id="sellBtn" style="font-size:16px;padding:16px 8px">📦 Keep in livewell</button>' +
       '<button class="smallBtn" id="releaseBtn" style="font-size:16px;padding:16px 8px">💙 Release · +XP</button></div>' +
       '<p class="hSub" style="margin-top:10px">Collection ' + collectedCount() + '/' + D.SPECIES.length + ' · 🪙 ' + save.coins + '</p></div>';
     screenEl.innerHTML = html; screenEl.scrollTop = 0;
@@ -819,6 +819,11 @@
       requestAnimationFrame(animFish);
     })();
     $('sellBtn').onclick = function () {
+      if (window.HarborBridge) {
+        var r = window.HarborBridge.landCatch(lc.sp, lc.weight);
+        if (!r.ok) { toast(r.reason === 'capacity' ? '📦 Livewell full! Return to harbor (⌂) to unload, or release.' : '⚠️ ' + r.reason); return; }
+        sfx.coin(); toast('📦 In livewell — sell at the harbor auction'); afterCatch(); return;
+      }
       save.coins += lc.value; save.stats.coinsEarned += lc.value; store(); sfx.coin();
       toast('🪙 +' + lc.value + ' coins'); afterCatch();
     };
@@ -902,7 +907,7 @@
   });
   window.addEventListener('keyup', function (e) { if (e.code === 'Space') pressUp(); });
   $('muteBtn').onclick = function () { save.muted = !save.muted; store(); updateHud(); if (!save.muted) sfx.click(); };
-  $('homeBtn').onclick = function () { sfx.click(); menuScreen(); };
+  $('homeBtn').onclick = function () { sfx.click(); if (window.HarborBridge) { mode='menu'; showChrome(false); window.HarborBridge.showHarbor(); } else menuScreen(); };
 
   /* ---------------- main loop ---------------- */
   var lastTs = 0;
@@ -990,6 +995,9 @@
     }
     drawScene();
   }
+  window.__startFishing = function (lakeId) { if (lakeId) { save.lakeId = lakeId; store(); } startFishing(false); };
+  window.__openShop = function () { shopScreen('rod'); };
+  window.__openStory = function () { storyScreen(); };
   menuScreen();
   requestAnimationFrame(frame);
 })();

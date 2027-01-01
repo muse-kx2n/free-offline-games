@@ -32,7 +32,8 @@
     "midnight-cards",       /* Midnight Cards */
     "deadfall-homestead",    /* Deadfall Homestead */
     "starfall-runner",       /* Starfall Runner */
-    "midnight-diner"];       /* Midnight Diner */      /* Starfall Runner */  /* Deadfall Homestead */       /* Midnight Cards */    /* Emberhold Defense */
+    "midnight-diner",        /* Midnight Diner */
+    "castlefall-siege"];     /* Castlefall Siege */       /* Midnight Diner */      /* Starfall Runner */  /* Deadfall Homestead */       /* Midnight Cards */    /* Emberhold Defense */
   var RANKS = [[0,"Rookie"],[200,"Night Player"],[500,"Arcade Regular"],[1000,"Midnight Pro"],[2000,"Neon Legend"],[4000,"Night Champion"]];
   var MEDAL_XP = { bronze: 50, silver: 100, gold: 200 };
   var MEDAL_TOKENS = { bronze: 5, silver: 10, gold: 20 };

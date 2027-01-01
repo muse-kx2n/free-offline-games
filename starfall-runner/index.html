@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Starfall Runner — Free Offline Games</title>
+<meta name="description" content="Starfall Runner: a story platformer across five worlds. Run, double-jump, dash, glide and stomp to relight the sky-lanterns. 30 levels, bosses, free and offline.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <a id="back" href="../arcade/" aria-label="Back to arcade">‹ Arcade</a>
+    <div id="title">🌠 Starfall Runner</div>
+    <div id="wallet"><span id="shards-total">✦ 0</span></div>
+  </header>
+
+  <section id="screen-map" class="screen">
+    <div id="map-hero">
+      <h1>Starfall Runner</h1>
+      <p id="story-line"></p>
+      <div id="map-actions">
+        <button id="btn-continue" class="btn big">▶ Continue</button>
+        <button id="btn-how" class="btn alt">🎮 How to play</button>
+        <button id="btn-sound" class="btn alt" aria-label="Toggle sound">🔊</button>
+      </div>
+      <p id="abilities-line"></p>
+    </div>
+    <div id="worlds"></div>
+    <footer>Free Offline Games · designed by Muse + ChatGPT + Grok for G · works offline</footer>
+  </section>
+
+  <section id="screen-game" class="screen hidden">
+    <div id="hud">
+      <button id="btn-quit" class="hud-btn">‹ Map</button>
+      <div id="hud-level">Level</div>
+      <div id="hud-stats"><span id="hud-hp">❤️❤️❤️</span><span id="hud-shards">✦ 0</span><span id="hud-stars">⭐ 0</span><span id="hud-time">0:00</span></div>
+    </div>
+    <div id="bossbar" class="hidden"><div id="boss-name"></div><div id="boss-track"><div id="boss-fill"></div></div></div>
+    <div id="stage"><canvas id="game"></canvas><div id="banner" class="hidden"></div></div>
+    <div id="touch">
+      <div class="tgroup">
+        <button class="tbtn" id="t-left" aria-label="Move left">◀</button>
+        <button class="tbtn" id="t-right" aria-label="Move right">▶</button>
+        <button class="tbtn small" id="t-down" aria-label="Stomp">▼</button>
+      </div>
+      <div class="tgroup">
+        <button class="tbtn small" id="t-dash" aria-label="Dash">💨</button>
+        <button class="tbtn big" id="t-jump" aria-label="Jump">⬆</button>
+      </div>
+    </div>
+    <p id="tip">←→/AD move · Space jump (×2 with boots, hold to glide) · Shift dash · ↓ stomp</p>
+  </section>
+</div>
+
+<div id="modal-back" class="hidden"><div id="modal" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

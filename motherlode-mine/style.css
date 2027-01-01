@@ -22,7 +22,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0d1020;font
 #btnAction span{font-size:14px;letter-spacing:2px}
 #btnAction:active{transform:scale(.94)}
 #dock{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;justify-content:center;gap:8px;pointer-events:auto;padding:0 8px}
-#dock button{background:rgba(13,16,32,.88);border:1px solid rgba(212,175,55,.6);color:#f3ead2;border-radius:14px;padding:8px 10px;font-size:20px;cursor:pointer;display:flex;flex-direction:column;align-items:center;min-width:62pxmin-height:52px;}
+#dock button{background:rgba(13,16,32,.88);border:1px solid rgba(212,175,55,.6);color:#f3ead2;border-radius:14px;padding:8px 4px;font-size:20px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1 1 0;min-width:0;max-width:78px;min-height:52px}
 #dock button span{font-size:11px;font-weight:700;margin-top:2px}
 /* Menu / overlays */
 #menu,#pause{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,rgba(58,48,110,.55),rgba(5,6,16,.9));padding:16px}
@@ -53,7 +53,7 @@ h2{margin:4px 0 12px;color:#ffd75e;font-family:Georgia,serif;letter-spacing:1px}
 .questRow.done{opacity:.55}
 .note{font-size:13px;color:#cfc39e;line-height:1.55}
 .note b{color:#ffd75e}
-@media (max-width:420px){h1{font-size:42px}.pill{font-size:13px;padding:5px 9px}#stock{display:none}}
+@media (max-width:420px){h1{font-size:35px;letter-spacing:1px}.pill{font-size:13px;padding:5px 8px}#stock{display:none}.card{padding:22px 16px}.iconbtn{width:42px;height:42px}.sellbtn{font-size:12px}}
 
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 196px);background:rgba(13,16,32,.92);border:1px solid #ffd75e;border-radius:999px;padding:9px 16px;font-weight:800;font-size:14px;text-align:center;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.5);pointer-events:none;animation:hintPulse 1.6s ease-in-out infinite}
 @keyframes hintPulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.04)}}

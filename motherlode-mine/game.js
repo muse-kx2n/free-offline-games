@@ -39,10 +39,14 @@
     } else if (!WK && (function () {
         var json = null;
         try { json = localStorage.getItem(E.SAVE_KEY); } catch (e) {}
-        if (json && E.isValidSave(json)) { state = E.deserialize(json); return true; }
+        if (json && E.isValidSave(json)) {
+          try { state = E.deserialize(json); return true; } catch (e) { /* fall through to backup */ }
+        }
         var backup = null;
         try { backup = localStorage.getItem(E.SAVE_KEY + "-backup"); } catch (e) {}
-        if (backup && E.isValidSave(backup)) { state = E.deserialize(backup); return true; }
+        if (backup && E.isValidSave(backup)) {
+          try { state = E.deserialize(backup); return true; } catch (e) { /* fresh mine below */ }
+        }
         return false;
       })()) {
       /* legacy load done above */
@@ -1005,7 +1009,7 @@
   var playing = false, paused = false, lastT = 0, saveT = 0, hudT = 0, dripT = 4, dustT = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
-    var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016);
+    var dt = Math.min(0.1, (ts - lastT) / 1000 || 0.016); // match engine tick clamp: no slow-motion under 20fps
     lastT = ts;
     if (playing && !paused) {
       var ki = keyInput();
@@ -1048,6 +1052,7 @@
   requestAnimationFrame(frame);
   document.addEventListener("visibilitychange", function () { if (document.hidden) saveGame(); });
   window.addEventListener("beforeunload", saveGame);
+  window.addEventListener("pagehide", saveGame); // mobile leave/kill path; saveGame is idempotent
 
   var menu = document.getElementById("menu"), hud = document.getElementById("hud"),
       pauseEl = document.getElementById("pause");
@@ -1060,7 +1065,7 @@
     refreshHUD();
     if (migratedMsg) { toast(migratedMsg, 4200); migratedMsg = null; }
     else if (offlineMsg) { toast(offlineMsg, 5200); offlineMsg = null; }
-    else toast("⛏️ " + E.tutorialHint(state).text, 3600);
+    /* no tutorial toast: the permanent hint pill already shows it (duplicated text cluttered first30s) */
   }
   document.getElementById("btnPlay").addEventListener("click", start);
   document.getElementById("btnHow").addEventListener("click", function () {

@@ -742,5 +742,77 @@ ok(Math.abs(E.workerEfficiency({ age: 0 }) - 0.55) < 1e-9 &&
   ok(totalUnits(back) === totalUnits(s), "all units round-trip with expansion", [totalUnits(back), totalUnits(s)]);
 }
 
+/* --- first30s + save integrity (polish2 audit) --- */
+{
+  // Boot-to-first-ore route at real speeds: spawn -> ladder -> climb -> vein -> auto-mine range.
+  const s = E.newState(20270101);
+  ok(s.player.floor === "surface" && E.tutorialHint(s).floor === "surface" &&
+     E.tutorialHint(s).x === 700, "first hint arrows to the ladder, not a floor you are not on");
+  ok(E.contextAction(s).id !== "mine", "surface idle button does not promise MINE");
+  let t = 0; const dt = 1 / 60, ev = [];
+  const step = inp => { E.tick(s, dt, inp, ev); t += dt; };
+  while (Math.abs(s.player.x - 700) > 5 && t < 10) step({ x: -1, y: 0 });
+  while (s.player.floor !== "z1a" && t < 15) step({ x: 0, y: 1 });
+  const hint = E.tutorialHint(s);
+  ok(hint.floor === "z1a" && hint.x > 700, "underground hint targets a vein on this floor", hint);
+  while (Math.abs(s.player.x - hint.x) > 60 && t < 20) step({ x: Math.sign(hint.x - s.player.x), y: 0 });
+  ok(E.contextAction(s).id === "mine", "walking to the hinted vein reaches auto-mine range");
+  let firstOre = null;
+  while (t < 20 && E.bagCount(s.player.bag) < 5) {
+    if (E.contextAction(s).id === "mine" && s.player.swingT <= 0) {
+      E.doAction(s, ev);
+      if (firstOre === null && E.bagCount(s.player.bag) > 0) firstOre = t;
+    }
+    step({ x: 0, y: 0 });
+  }
+  ok(firstOre !== null && firstOre <= 15, "first ore within 15s of entering", firstOre);
+  ok(E.bagCount(s.player.bag) >= 5 && t <= 15, "mission 1 (5 ore) done within 15s", t);
+
+  // Type-corrupt but schema-valid saves: repair, never throw, keep the good fields.
+  const corrupt = [
+    ["nodes/workers objects", { nodes: {}, workers: {} }],
+    ["claimedMissions string", { claimedMissions: "m1" }],
+    ["null entries", { pickups: [null], piles: [null], carts: [null], workers: [null], nodes: [null, "x"] }],
+    ["settings/ledger strings", { settings: "x", ledger: "x" }],
+    ["bad floors", { piles: [{ x: 100, floor: "nope", bag: { coal: 3 } }],
+                     pickups: [{ ore: "coal", x: 100, floor: "nope" }],
+                     player: { x: 100, floor: "nope", bag: {} } }],
+    ["dup claimed", { claimedMissions: ["m1", "m1", "m1"], mission: 1 }],
+    ["proto cart", { carts: [{ floor: "__proto__", cargo: { coal: 1 }, state: "rising", x: 1, y: 2 }] }],
+    ["string bag values", { player: { x: 100, floor: "surface", bag: { coal: "7", iron: -3 } } }],
+  ];
+  for (const [name, extra] of corrupt) {
+    const raw = JSON.stringify(Object.assign(
+      { schema: 1, money: 777, upgrades: {}, builds: {} }, extra));
+    let d = null, threw = false;
+    try { d = E.deserialize(raw); E.tick(d, 0.1, { x: 0, y: 0 }, []); E.serialize(d); }
+    catch (e) { threw = true; }
+    ok(!threw && d && d.money === 777, "corrupt save repaired, money kept: " + name);
+  }
+  ok(!({}).cargo && !({}).state, "__proto__ cart floor does not pollute Object.prototype");
+  const dup = E.deserialize(JSON.stringify({ schema: 1, money: 5, upgrades: {}, builds: {},
+    claimedMissions: ["m1", "m1"], settings: "x", ledger: "x" }));
+  ok(dup.claimedMissions.length === 1, "duplicate claimed missions deduped");
+  ok(dup.settings.sfx === 0.8 && dup.settings.shake === true && Array.isArray(dup.ledger),
+     "corrupt settings/ledger reset to safe defaults");
+  // Earning after a repaired save must not crash on the ledger (latent pre-fix crash).
+  dup.stockpile.coal = 5; dup.sellMode = "raw"; dup.player.x = E.SELL_X;
+  ok(E.sellStock(dup, "raw", []) > 0 && dup.money > 5, "repaired save can sell and earn");
+  // No duplication across save/load cycles, ledger seq stays monotonic.
+  const cyc = E.newState(20270101);
+  cyc.money = 500; cyc.player.bag.coal = 3; cyc.stockpile.iron = 4;
+  E.spawnPickups(cyc, "coal", 2, 1000, "z1a");
+  const units0 = totalUnits(cyc);
+  let cur = cyc;
+  for (let i = 0; i < 3; i++) cur = E.deserialize(E.serialize(cur));
+  ok(totalUnits(cur) === units0 && cur.money === 500, "3 save/load cycles duplicate nothing",
+     [totalUnits(cur), units0, cur.money]);
+  const seqs = cur.ledger.map(e => e.seq);
+  ok(new Set(seqs).size === seqs.length, "ledger seqs unique after reloads");
+  // Old pod-game migration with garbage numbers must not produce NaN money.
+  const migBad = E.migrateOldSave(JSON.stringify({ money: "lots", bestDepth: null, wins: "x" }));
+  ok(migBad && isFinite(migBad.money) && migBad.money === 60, "migration garbage -> clean stake", migBad && migBad.money);
+}
+
 console.log("\n" + pass + " PASS, " + fail + " FAIL");
 process.exit(fail ? 1 : 0);

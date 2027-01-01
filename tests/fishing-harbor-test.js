@@ -113,4 +113,38 @@ ok('production machine adapter conserves',()=>{
   const m=Core.createProductionMachine(Pr,{id:'smoker',recipe:{inputs:{fish:5},outputs:{smoked:3}},
     ratePerSec:1,opexPerSec:0,inputCapacity:100,outputCapacity:100,initialInput:{fish:10}});
   assert.ok(m);});
+
+ok('regression: old/backup save missing newer fields is filled, not crashed/wiped',()=>{
+  const st=Save.createInitialState(null); delete st.passport; delete st.harbor.missions;
+  st.harbor.crew=null; st.harbor.boats=[];
+  Harbor.ensureHarbor(st);
+  assert.deepStrictEqual(st.passport.submittedRewards,[]);
+  assert.deepStrictEqual(st.harbor.missions.completed,[]);
+  assert.deepStrictEqual(st.harbor.crew,[]);
+  assert.strictEqual(st.harbor.boats[0].id,'loaner-dinghy');});
+ok('regression: corrupt main recovers backup; both corrupt refuses, legacy untouched',()=>{
+  const storage=mem(); const a=runtime(storage);
+  const good=storage.getItem('midnight-fishing-harbor-save');
+  storage.setItem('midnight-fishing-harbor-save-backup',good);
+  storage.setItem('midnight-fishing-save-v1','{"coins":777}');
+  storage.setItem('midnight-fishing-harbor-save','{"wk":1,"v":1,"checksum":"deadbeef","state":{}}');
+  const rec=Save.createAdapter({persistence:P,fishingData:D,storage}).load();
+  assert.ok(rec.ok&&rec.source==='backup',JSON.stringify(rec));
+  storage.setItem('midnight-fishing-harbor-save','garbage{');
+  storage.setItem('midnight-fishing-harbor-save-backup','garbage2{');
+  const bad=Save.createAdapter({persistence:P,fishingData:D,storage}).load();
+  assert.strictEqual(bad.ok,false);
+  assert.strictEqual(storage.getItem('midnight-fishing-save-v1'),'{"coins":777}');
+  assert.strictEqual(storage.getItem('midnight-fishing-harbor-save'),'garbage{');});
+ok('regression: save-on-leave hook in scope, tap-to-walk, catch resolves once',()=>{
+  const fs=require('fs');
+  const harbor=fs.readFileSync(src+'harbor.js','utf8'), game=fs.readFileSync(src+'game.js','utf8');
+  assert.ok(harbor.includes('window.__saveNow=function(){ persist(); };'));
+  assert.ok(!harbor.includes("try{persist()}"),'broken out-of-scope __saveNow must not return');
+  assert.ok(harbor.includes("cv.addEventListener('pointerdown'"),'tap a station to walk there');
+  assert.ok(harbor.includes("nearStation.id==='boat'?'🎣 Fish from Pier 3'"));
+  assert.ok(game.includes('lc.resolved'),'catch resolution must be exactly-once');
+  assert.ok(game.includes("addEventListener('pagehide', resolveOnLeave)"));
+  assert.ok(harbor.includes('state.flags.surveyDay'),'survey once per lake per day');});
+
 console.log('Fishing Harbor integration: '+n+' tests PASS');

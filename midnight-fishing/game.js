@@ -818,24 +818,41 @@
       drawFish(c2, sp, 220, 110 + Math.sin(tt * 2.2) * 7, 320, { t: tt, rot: Math.sin(tt * 2.2) * 0.05 });
       requestAnimationFrame(animFish);
     })();
-    $('sellBtn').onclick = function () {
-      if (window.HarborBridge) {
-        var r = window.HarborBridge.landCatch(lc.sp, lc.weight);
-        if (!r.ok) { toast(r.reason === 'capacity' ? '📦 Livewell full! Return to harbor (⌂) to unload, or release.' : '⚠️ ' + r.reason); return; }
-        sfx.coin(); toast('📦 In livewell — sell at the harbor auction'); afterCatch(); return;
-      }
-      save.coins += lc.value; save.stats.coinsEarned += lc.value; store(); sfx.coin();
-      toast('🪙 +' + lc.value + ' coins'); afterCatch();
-    };
-    $('releaseBtn').onclick = function () {
-      var bonus = Math.max(4, Math.round(lc.xp * 0.5)); save.xp += bonus; store(); sfx.click();
-      toast('💙 Released · +' + bonus + ' XP'); afterCatch();
-    };
+    $('sellBtn').onclick = function () { resolveCatch('keep'); };
+    $('releaseBtn').onclick = function () { resolveCatch('release'); };
     if (lc.leveled) { sfx.level();
       var unlocked = D.LAKES.filter(function(l){ return l.unlockLevel === lc.level; });
       if (unlocked.length) setTimeout(function(){ toast('🗺️ New lake unlocked: ' + unlocked[0].name + (unlocked[0].addon ? ' (ADD-ON)' : '') + '!', 3400); }, 500);
     }
   }
+  function resolveCatch(choice) {
+    var lc = lastCatch;
+    if (!lc || lc.resolved) return true; /* exactly once: no dup lot/coins/XP */
+    if (choice === 'keep' && window.HarborBridge) {
+      var r = window.HarborBridge.landCatch(lc.sp, lc.weight);
+      if (!r.ok) { toast(r.reason === 'capacity' ? '📦 Livewell full! Return to harbor (⌂) to unload, or release.' : '⚠️ ' + r.reason); return false; }
+      lc.resolved = true; sfx.coin(); toast('📦 In livewell — sell at the harbor auction');
+    } else if (choice === 'keep') {
+      lc.resolved = true; save.coins += lc.value; save.stats.coinsEarned += lc.value; store(); sfx.coin();
+      toast('🪙 +' + lc.value + ' coins');
+    } else {
+      lc.resolved = true;
+      var bonus = Math.max(4, Math.round(lc.xp * 0.5)); save.xp += bonus; store(); sfx.click();
+      toast('💙 Released · +' + bonus + ' XP');
+    }
+    if (mode === 'result' || phase === 'caught') afterCatch();
+    return true;
+  }
+  /* Leaving with an unresolved landed fish: keep it (release if hold full)
+     so progress neither vanishes nor can be claimed twice on return. */
+  function resolveOnLeave() {
+    if (lastCatch && !lastCatch.resolved && (phase === 'caught' || mode === 'result'))
+      if (!resolveCatch('keep')) resolveCatch('release');
+    store();
+  }
+  window.addEventListener('pagehide', resolveOnLeave);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') resolveOnLeave(); });
   function afterCatch() {
     if (tourney && tourney.pauseStart) { tourney.endsAt += performance.now() - tourney.pauseStart; tourney.pauseStart = 0; }
     phase = 'idle'; mode = 'fishing'; screenEl.innerHTML = ''; showChrome(true); updateHud();
@@ -995,6 +1012,8 @@
     }
     drawScene();
   }
+  var prevSaveNow = window.__saveNow;
+  window.__saveNow = function () { store(); if (!window.HarborBridge && prevSaveNow) prevSaveNow(); }; /* syncAngler already persists via harbor */
   window.__startFishing = function (lakeId) { if (lakeId) { save.lakeId = lakeId; store(); } startFishing(false); };
   window.__openShop = function () { shopScreen('rod'); };
   window.__openStory = function () { storyScreen(); };

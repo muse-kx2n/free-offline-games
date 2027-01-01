@@ -67,17 +67,24 @@
   function normalizeSave(raw) {
     var s = defaultSave();
     if (!raw || typeof raw !== 'object') return s;
-    if (typeof raw.credits === 'number') s.credits = Math.max(0, Math.floor(raw.credits));
-    if (typeof raw.xp === 'number') s.xp = Math.max(0, Math.floor(raw.xp));
+    if (isFinite(raw.credits)) s.credits = Math.max(0, Math.floor(raw.credits));
+    if (isFinite(raw.xp)) s.xp = Math.max(0, Math.floor(raw.xp));
     if (raw.upgrades) for (var k in s.upgrades) {
       var v = raw.upgrades[k];
-      if (typeof v === 'number') s.upgrades[k] = Math.max(0, Math.min(5, Math.floor(v)));
+      if (isFinite(v)) s.upgrades[k] = Math.max(0, Math.min(5, Math.floor(v)));
     }
     ['medals', 'best', 'completed', 'seenStory'].forEach(function (f) {
-      if (raw[f] && typeof raw[f] === 'object') s[f] = raw[f];
+      if (raw[f] && typeof raw[f] === 'object' && !Array.isArray(raw[f])) {
+        for (var id in raw[f]) {
+          var val = raw[f][id];
+          if (f === 'medals' && isFinite(val)) s[f][id] = Math.max(0, Math.min(3, Math.floor(val)));
+          else if (f === 'best' && isFinite(val)) s[f][id] = Math.max(0, val);
+          else if ((f === 'completed' || f === 'seenStory') && val) s[f][id] = true;
+        }
+      }
     });
-    if (typeof raw.freeBest === 'number') s.freeBest = raw.freeBest;
-    if (typeof raw.races === 'number') s.races = raw.races;
+    if (isFinite(raw.freeBest)) s.freeBest = Math.max(0, raw.freeBest);
+    if (isFinite(raw.races)) s.races = Math.max(0, Math.floor(raw.races));
     return s;
   }
 

@@ -8,12 +8,22 @@
   var PASSPORT_KEY = 'midnight-passport-v1';
 
   // ---------- save ----------
+  var BACKUP_KEY = 'apex-afterlight-save-backup';
   function loadSave() {
     try { return D.normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); }
-    catch (e) { return D.defaultSave(); }
+    catch (e) {
+      try { return D.normalizeSave(JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null')); }
+      catch (e2) { return D.defaultSave(); }
+    }
   }
   var save = loadSave();
-  function storeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+  function storeSave() {
+    try {
+      var prev = localStorage.getItem(SAVE_KEY);
+      if (prev) { try { JSON.parse(prev); localStorage.setItem(BACKUP_KEY, prev); } catch (e) {} }
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    } catch (e) {}
+  }
 
   function submitPassport(result) {
     var payload = {
@@ -631,7 +641,7 @@
     var scale = 1 / dz;
     return {
       x: W / 2 + (0 - camX) * scale * W * 0.42,
-      y: H * 0.44 - (0 - camY) * scale * H * 0.16,
+      y: H * 0.44 - (0 - camY) * scale * H * 0.335,
       w: scale * W * 0.46, scale: scale
     };
   }
@@ -655,7 +665,8 @@
       var isFinish = idx >= r.track.length;
       var p1 = project(idx, camZ, r.x + x, camY - seg.y);
       x += dx; dx += seg.curve * 0.012;
-      var p2 = project(idx + 1, camZ, r.x + x, camY - seg.y);
+      var seg2 = r.track.segs[Math.min(idx + 1, r.track.length - 1)];
+      var p2 = project(idx + 1, camZ, r.x + x, camY - seg2.y);
       projected.push({ seg: seg, p1: p1, p2: p2, idx: idx });
       if (p1.y >= maxY && n > 4) { /* still record for sprites */ }
       if (p2.y >= p1.y) continue;
@@ -724,9 +735,9 @@
     ctx.globalAlpha = 1;
 
     // player car
-    var carW = Math.min(W * 0.6, 290);
+    var carW = Math.min(W * 0.52, 250);
     var bounce = Math.sin(t * 22) * Math.min(2.2, r.speed * 0.22);
-    drawCar(W / 2 + r.driftAngle * 26, H * 0.885 + bounce, carW, r.driftAngle, r.boosting, false);
+    drawCar(W / 2 + r.driftAngle * 26, H * 0.862 + bounce, carW, r.driftAngle, r.boosting, false);
 
     // speed vignette + boost flames tint
     if (r.boosting) {
@@ -737,8 +748,8 @@
   }
 
   function drawSprite(sp, x, groundY, scale) {
-    var s = scale * H;
-    if (s < 2) return;
+    var s = Math.min(scale * H, H * 0.2);
+    if (s < 2 || scale > 0.34) return; // passing sprite: don't fill the screen
     if (sp.type === 'lamp') {
       var lh = s * 0.85;
       ctx.strokeStyle = '#2a3858'; ctx.lineWidth = Math.max(1, s * 0.03);

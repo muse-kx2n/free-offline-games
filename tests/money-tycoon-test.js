@@ -45,8 +45,8 @@ ok(E.MISSIONS.length===15,'15 missions');
   ok(s.money<m0,'order costs wholesale');
   ok(E.pendingUnits(s)===40,'pending units reserved');
   E.simulate(s,30);
-  ok(s.warehouse.stock.bread===40&&s.stats.deliveries===1,'truck delivered atomically 40');
-  ok(E.takeCrate(s,'bread',12).ok&&s.warehouse.stock.bread===28,'crate leaves warehouse');
+  ok(s.warehouse.stock.bread===52&&s.stats.deliveries===1,'truck delivered atomically 40 (+12 starter)');
+  ok(E.takeCrate(s,'bread',12).ok&&s.warehouse.stock.bread===40,'crate leaves warehouse');
   ok(!E.takeCrate(s,'bread',12).ok,'cannot carry two crates');
   ok(E.stockShelf(s,'grocery').put===12&&s.biz.grocery.stock.bread===12,'shelf stocked');
   ok(E.toggleOpen(s,'grocery').open,'open shop'); }
@@ -104,8 +104,10 @@ ok(E.MISSIONS.length===15,'15 missions');
 { const s=stocked(6); E.hire(s,'stocker','grocery'); E.simulate(s,120);
   const raw=JSON.parse(JSON.stringify(E.serialize(s)));
   const back=E.normalize(raw);
-  ok(back&&back.money===s.money&&back.biz.grocery.stock.bread===s.biz.grocery.stock.bread,
-     'save round-trip money+stock');
+  ok(back&&back.money===s.money&&back.biz.grocery.stock.bread>=s.biz.grocery.stock.bread,
+     'save round-trip money+stock (baskets returned, never deleted)');
+  ok(E.totalStockUnits(back)>=E.totalStockUnits(s)-s.customers.reduce((a,c)=>a+c.basketQty,0),
+     'save/load conserves possessed stock');
   ok(back.workers.length===1,'save round-trip workers');
   ok(E.normalize({v:99})===null&&E.normalize(null)===null&&E.normalize('junk')===null,'corrupt save rejected'); }
 /* migration cap, old untouched */
@@ -210,7 +212,7 @@ ok(E.MISSIONS.length===15,'15 missions');
      'audit02: paid order survives save/load',back.orders);
   ok(back.money===s.money,'audit02: money conserved across order save/load');
   E.simulate(back,40);
-  ok(back.warehouse.stock.bread===40&&back.stats.deliveries===1,
+  ok(back.warehouse.stock.bread===52&&back.stats.deliveries===1,
      'audit02: resumed order delivers exactly 40 once',[back.warehouse.stock.bread,back.stats.deliveries]);
   // save/load mid-truck (arrive/unload): cargo resumes, no loss/dupe
   const s2=E.createState({seed:11}); E.buyPlot(s2,'grocery'); E.buildBiz(s2,'grocery');
@@ -218,9 +220,9 @@ ok(E.MISSIONS.length===15,'15 missions');
   const raw=JSON.parse(JSON.stringify(E.serialize(s2)));
   const back2=E.normalize(raw);
   const pending=E.pendingUnits(back2)+back2.warehouse.stock.milk;
-  ok(pending===25,'audit02: mid-truck save/load conserves 25 milk',pending);
+  ok(pending===37,'audit02: mid-truck save/load conserves 25 milk (+12 starter)',pending);
   E.simulate(back2,40);
-  ok(back2.warehouse.stock.milk===25&&back2.stats.deliveries===1,
+  ok(back2.warehouse.stock.milk===37&&back2.stats.deliveries===1,
      'audit02: mid-truck resume delivers exactly once',[back2.warehouse.stock.milk,back2.stats.deliveries]);
   // duplicate reservation in save: second copy refunded, stock once
   const s3=E.createState({seed:13}); E.buyPlot(s3,'grocery'); E.buildBiz(s3,'grocery');
@@ -297,7 +299,7 @@ ok(['sourdough','muffin','cake','plush','boardgame','drone','scarf','hat','jacke
   ok(!s.player.carry&&s.biz.grocery.stock.bread===before+12,'proximity: walk near shelf auto-stocks crate');
   ok(s.stats.autoStocked===12,'proximity: auto-stock tracked'); }
 { const s=E.createState({seed:44}); E.buyPlot(s,'grocery'); E.buildBiz(s,'grocery');
-  s.warehouse.stock.milk=9; s.player.x=E.WAREHOUSE.door.x; s.player.y=E.WAREHOUSE.door.y+30;
+  s.warehouse.stock.bread=0; s.warehouse.stock.apples=0; s.warehouse.stock.milk=9; s.player.x=E.WAREHOUSE.door.x; s.player.y=E.WAREHOUSE.door.y+30;
   E.step(s,0.05);
   ok(s.player.carry&&s.player.carry.prod==='milk'&&s.player.carry.qty===9,
      'proximity: warehouse door auto-grabs most-needed crate'); }
@@ -346,6 +348,53 @@ ok(['sourdough','muffin','cake','plush','boardgame','drone','scarf','hat','jacke
   const r=E.claimOffline(s,8*3600,200000000);
   ok(r.seconds===7200&&s.biz.bakery.stock.cake<40,'offline: bakery sales consume real stock, 2h cap');
   ok(r.net<=600,'offline: net bounded at 25% efficiency ('+r.net+')'); }
+
+
+/* --- first-30s regression: opening delivery, proximity first-open, save integrity --- */
+{ const s=E.createState({seed:77});
+  ok(s.warehouse.stock.bread===12&&s.warehouse.stock.milk===12&&s.warehouse.stock.apples===12,
+     'first30: opening delivery waiting at warehouse');
+  ok(E.createState({mode:'sandbox'}).warehouse.stock.bread===0,'first30: sandbox unchanged');
+  ok(/Build/.test(E.tutorialHint(s)),'first30: first hint is one tap (Build)');
+  E.buyPlot(s,'grocery'); E.buildBiz(s,'grocery');
+  ok(/warehouse door/.test(E.tutorialHint(s)),'first30: hint sends player to starter crate');
+  // optimal phone path: 3s allowance for ENTER+Build+Buy+Build+close taps,
+  // then walk (tap-to-move path, real speed, crate weight) warehouse->shelf
+  let t=3; const walk=(tx,ty,stopOnStock)=>{ const path=E.pathTo(s,s.player,tx,ty);
+    for(const wp of path){ let guard=0;
+      while(Math.hypot(wp.x-s.player.x,wp.y-s.player.y)>18&&guard++<2000){
+        const dx=wp.x-s.player.x,dy=wp.y-s.player.y,d=Math.hypot(dx,dy);
+        E.step(s,0.05,{x:dx/d,y:dy/d}); t+=0.05;
+        if(stopOnStock&&E.shelfTotal(s.biz.grocery)>0) return; } } };
+  walk(E.WAREHOUSE.door.x,E.WAREHOUSE.door.y+34);
+  ok(!!s.player.carry,'first30: proximity grabbed starter crate at warehouse');
+  const sp=E.shelfPoint('grocery',s.player.carry.prod);
+  walk(sp.x,sp.y+44,true);
+  ok(E.shelfTotal(s.biz.grocery)>=12,'first30: shelves auto-stocked x'+E.shelfTotal(s.biz.grocery));
+  ok(t<=15,'first30: boot->first stock '+t.toFixed(1)+'s <=15s');
+  walk(E.BIZ.grocery.door.x,E.BIZ.grocery.door.y+30);
+  ok(s.biz.grocery.open,'first30: stocked shop auto-opens at door');
+  let guard=0; while(s.stats.served<1&&guard++<1200){ E.step(s,0.05); t+=0.05; }
+  ok(s.stats.served>=1&&t<=30,'first30: first customer served by '+t.toFixed(1)+'s <=30s');
+  E.toggleOpen(s,'grocery'); s.proxT=0; E.step(s,0.05);
+  ok(!s.biz.grocery.open,'first30: auto-open never reopens a shop you closed'); }
+{ const s=E.createState({seed:78}); E.buyPlot(s,'grocery'); E.buildBiz(s,'grocery');
+  s.biz.grocery.open=true; s.biz.grocery.stock.bread=5;
+  const c=E.spawnCustomer(s); c.basket={bread:3}; c.basketQty=3; s.biz.grocery.stock.bread=2;
+  s.wageT=7; s.player.x=NaN; s.player.carry={prod:'bread',qty:999};
+  s.workers.push({id:99,role:'stocker',biz:'grocery',x:NaN,y:NaN,carry:{prod:'nope',qty:5}});
+  const back=E.normalize(JSON.parse(JSON.stringify(E.serialize(s))));
+  ok(back.biz.grocery.stock.bread===5,'save: customer basket returned to shelf on load');
+  ok(back.wageT===7,'save: wage/rent timer persists (no reload reset)');
+  ok(isFinite(back.player.x)&&back.player.carry.qty===12,'save: player position/carry sanitized');
+  ok(back.workers[0].carry===null&&isFinite(back.workers[0].x),'save: worker carry/position sanitized');
+  const raw=JSON.parse(JSON.stringify(E.serialize(s)));
+  raw.orders=[{id:5,reservationId:'ord-5',prod:'bread',qty:4,cost:8}]; // no t field
+  const back2=E.normalize(raw);
+  ok(back2.orders.length===1&&isFinite(back2.orders[0].t),'save: order without timer resumes finite'); }
+{ const s=E.createState({});
+  const path=E.pathTo(s,{x:840,y:565},320,300);
+  ok(path.length>=3&&path[path.length-1].x===320,'tap-to-move: path routes via grocery door'); }
 
 console.log('\n'+pass+' PASS, '+fail+' FAIL');
 process.exit(fail?1:0);

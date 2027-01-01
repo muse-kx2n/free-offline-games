@@ -57,6 +57,12 @@
     h.tripSeq=h.tripSeq||0; h.catchSeq=h.catchSeq||0; h.txSeq=h.txSeq||0;
     h.wageAcc=h.wageAcc||0; h.crewResting=!!h.crewResting;
     if(!h.buildings.processingShed) h.buildings.processingShed={tier:0,built:false};
+    /* Older/backup saves may lack newer fields; fill, never crash or wipe. */
+    state.passport=state.passport||{}; if(!Array.isArray(state.passport.submittedRewards)) state.passport.submittedRewards=[];
+    h.missions=h.missions||{completed:[],active:'pier3-again'};
+    if(!Array.isArray(h.missions.completed)) h.missions.completed=[];
+    if(!Array.isArray(h.crew)) h.crew=[]; if(!Array.isArray(h.boats)||!h.boats.length)
+      h.boats=[{id:'loaner-dinghy',condition:1,fuel:1,holdCapacityGrams:12000,owned:true}];
     return state;
   }
   var api={ MARKER:MARKER, BOATS:BOATS, RECIPES:RECIPES, MISSIONS:MISSIONS,
@@ -182,7 +188,7 @@
     {id:'bram',name:"Old Bram's Shack",icon:'🧔‍♂️',x:180,y:300,w:240,h:170,color:'#54432c'},
     {id:'research',name:'Research Pier',icon:'🔬',x:180,y:560,w:240,h:140,color:'#2c6e5a'}
   ];
-  var avatar={x:320,y:700,vx:0,vy:0,face:1,carry:null};
+  var avatar={x:320,y:740,vx:0,vy:0,face:1,carry:null}, walkTarget=null, view={camX:0,camY:0,zoom:1};
   var npcs=[{name:'Rosa',x:650,y:500,c:'#e8a0b4'},{name:'Marina',x:640,y:750,c:'#a0d8e8'},
             {name:'Bram',x:300,y:500,c:'#d8c8a0'}];
   var workers=[]; /* visual crew */
@@ -218,6 +224,15 @@
   joyEl.addEventListener('pointermove',function(e){if(joy.active)joyMove(e);});
   ['pointerup','pointercancel'].forEach(function(ev){joyEl.addEventListener(ev,function(){joy.active=false;joy.x=joy.y=0;stick.style.transform='';});});
   interactBtn.onclick=function(){ if(nearStation) openStation(nearStation.id); };
+  cv.addEventListener('pointerdown',function(e){
+    if(!harborVisible||!panel.classList.contains('hidden')) return;
+    var r=cv.getBoundingClientRect();
+    var wx=view.camX+(e.clientX-r.left)/view.zoom, wy=view.camY+(e.clientY-r.top)/view.zoom;
+    var st=stations.filter(function(x){return wx>=x.x&&wx<=x.x+x.w&&wy>=x.y&&wy<=x.y+x.h;})[0];
+    /* Walk to the station front; proximity auto-open fires when we stop. */
+    walkTarget=st?{x:st.x+st.w/2,y:Math.min(940,st.y+st.h+34)}:{x:wx,y:wy};
+    autoArm=true; autoStation=null;
+  });
 
   function showHarbor(){ harborVisible=true; el.classList.remove('hidden'); syncWorkers(); updateHud(); }
   function hideHarbor(){ harborVisible=false; el.classList.add('hidden'); panel.classList.add('hidden'); }
@@ -431,7 +446,13 @@
         D.LAKES.map(function(L){ return '<div class="hRow"><span>'+esc(L.name)+' stock '+Math.round((state.harbor.stock[L.id]||0.9)*100)+'%</span>'+
           '<button class="hBtn" data-survey="'+L.id+'">Survey</button></div>'; }).join('');
       openPanel(html);
-      panel.querySelectorAll('[data-survey]').forEach(function(b){ b.onclick=function(){
+      panel.querySelectorAll('[data-survey]').forEach(function(b){
+        var doneToday=state.flags.surveyDay&&state.flags.surveyDay[b.dataset.survey]===dayKey();
+        if(doneToday){ b.disabled=true; b.textContent='Surveyed today ✓'; }
+        b.onclick=function(){
+        state.flags.surveyDay=state.flags.surveyDay||{};
+        if(state.flags.surveyDay[b.dataset.survey]===dayKey()){ toastHarbor('🔬 Already surveyed today'); return; }
+        state.flags.surveyDay[b.dataset.survey]=dayKey();
         state.counters.surveys++; state.harbor.stock[b.dataset.survey]=
           conservationStep(state.harbor.stock[b.dataset.survey]||0.9,3600,0);
         persist(); toastHarbor('🔬 Survey recorded — stock protected'); afterAction(); };});
@@ -485,9 +506,9 @@
     var vw=el.clientWidth,vh=el.clientHeight;
     if(cv.width!==vw*dpr){ cv.width=vw*dpr; cv.height=vh*dpr; }
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    var ZOOM=vw<700?1.5:1.1, vw2=vw/ZOOM, vh2=vh/ZOOM;
+    var ZOOM=vw<700?1.05:1.1, vw2=vw/ZOOM, vh2=vh/ZOOM;
     var camX=Math.max(0,Math.min(W2-vw2,avatar.x-vw2/2)), camY=Math.max(0,Math.min(H2-vh2,avatar.y-vh2/2));
-    if(W2<vw2)camX=(W2-vw2)/2; if(H2<vh2)camY=(H2-vh2)/2;
+    if(W2<vw2)camX=(W2-vw2)/2; if(H2<vh2)camY=(H2-vh2)/2; view={camX:camX,camY:camY,zoom:ZOOM};
     var g=ctx.createLinearGradient(0,0,0,vh); g.addColorStop(0,'#0a1626'); g.addColorStop(0.7,'#10263e'); g.addColorStop(1,'#0d2b3a');
     ctx.fillStyle=g; ctx.fillRect(0,0,vw,vh);
     ctx.save(); ctx.scale(ZOOM,ZOOM); ctx.translate(-camX,-camY);
@@ -547,17 +568,22 @@
     var dt=Math.min(0.05,lastT?(ts-lastT)/1000:0.016); lastT=ts;
     var mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
     var my=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y;
+    if(Math.abs(mx)+Math.abs(my)>0.1) walkTarget=null; /* manual input wins */
+    else if(walkTarget){ var dx=walkTarget.x-avatar.x, dy=walkTarget.y-avatar.y, dd=Math.hypot(dx,dy);
+      if(dd<10) walkTarget=null; else { mx=dx/dd; my=dy/dd; } }
     var m=Math.hypot(mx,my); if(m>1){mx/=m;my/=m;}
     avatar.x=Math.max(30,Math.min(W2-30,avatar.x+mx*260*dt));
     avatar.y=Math.max(260,Math.min(940,avatar.y+my*260*dt));
-    nearStation=null;
+    nearStation=null; var nearDist=1e9;
     stations.forEach(function(s){
-      if(avatar.x>s.x-50&&avatar.x<s.x+s.w+50&&avatar.y>s.y-50&&avatar.y<s.y+s.h+70) nearStation=s; });
+      if(avatar.x>s.x-50&&avatar.x<s.x+s.w+50&&avatar.y>s.y-50&&avatar.y<s.y+s.h+70){
+        var d=Math.hypot(avatar.x-(s.x+s.w/2),avatar.y-(s.y+s.h/2));
+        if(d<nearDist){ nearDist=d; nearStation=s; } } });
     if(Math.abs(mx)+Math.abs(my)>0.1) autoArm=true;
     if(!nearStation) autoStation=null;
     else if(autoArm&&Math.abs(mx)+Math.abs(my)<=0.1&&autoStation!==nearStation.id&&panel.classList.contains('hidden')){
       autoStation=nearStation.id; openStation(nearStation.id); }
-    if(nearStation){ interactBtn.textContent='⚡ '+nearStation.icon+' '+nearStation.name;
+    if(nearStation){ interactBtn.textContent=nearStation.id==='boat'?'🎣 Fish from Pier 3':'⚡ '+nearStation.icon+' '+nearStation.name;
       interactBtn.classList.remove('hidden'); }
     else interactBtn.classList.add('hidden');
     tick(dt); draw();
@@ -565,9 +591,10 @@
   }
   checkMissions(); updateHud();
   if(loadError) toastHarbor('⚠️ Harbor save issue ('+loadError+') — legacy save untouched');
-  else toastHarbor('🌙 Welcome to Old Moon Harbor — walk with WASD / joystick, tap stations');
+  else toastHarbor('🎣 Tap 🎣 Fish from Pier 3 to cast — or tap a building / walk with the joystick');
+  /* Save-on-leave: save-guard flushes this on pagehide/hidden/20s autosave.
+     Must live inside this scope where persist() exists. */
+  window.__saveNow=function(){ persist(); };
   requestAnimationFrame(frame);
   return api;
 });
-
-if(typeof window!=='undefined')window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/

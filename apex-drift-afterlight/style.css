@@ -20,7 +20,7 @@ canvas{display:block;border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.8),0 
 #rivalGhost{background:#ffcf7d;box-shadow:0 0 10px #ffb84d}
 #rivalYou{background:#6fd3ff;box-shadow:0 0 10px #3fb6ff}
 #driftPop{position:absolute;top:34%;left:0;right:0;text-align:center;font-size:30px;font-weight:900;letter-spacing:2px;color:#ffd76a;text-shadow:0 0 22px rgba(255,160,40,.9),0 2px 0 rgba(0,0,0,.5)}
-#boostWrap{position:absolute;left:14px;right:14px;bottom:118px;height:14px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid rgba(120,220,255,.4);overflow:hidden}
+#boostWrap{position:absolute;left:14px;right:14px;bottom:104px;height:14px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid rgba(120,220,255,.4);overflow:hidden}
 #boostFill{height:100%;width:40%;background:linear-gradient(90deg,#1e9bff,#7df2ff,#fff);border-radius:99px;transition:width .12s}
 #boostWrap span{position:absolute;inset:0;text-align:center;font-size:10px;font-weight:900;letter-spacing:3px;color:#dff6ff;text-shadow:0 1px 3px #000}
 #countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:900;color:#fff;text-shadow:0 0 40px rgba(90,180,255,.95)}
@@ -37,7 +37,7 @@ canvas{display:block;border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.8),0 
 /* Screens */
 #screen{position:absolute;inset:0;z-index:25;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(180deg,rgba(4,7,18,.55),rgba(4,7,18,.88));border-radius:10px;padding:22px 18px calc(26px + env(safe-area-inset-bottom))}
 #screen:empty{display:none}
-.kicker{font-size:11px;letter-spacing:4px;color:#ffd76a;font-weight:900;text-align:center}
+.kicker{font-size:11px;letter-spacing:3px;padding:0 44px;color:#ffd76a;font-weight:900;text-align:center}
 h1.title{font-size:44px;line-height:.98;text-align:center;font-weight:900;letter-spacing:1px;margin:8px 0 4px;text-shadow:0 0 30px rgba(90,150,255,.85)}
 h1.title em{font-style:normal;color:#ffd76a}
 .sub{text-align:center;color:#b9cdf2;font-size:14px;line-height:1.45;margin:6px auto 14px;max-width:340px}

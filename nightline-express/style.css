@@ -125,12 +125,22 @@ table.card th { color: #d4af69; font-size: 11px; letter-spacing: .14em; }
   text-shadow: 0 0 34px rgba(255,217,138,.35); }
 .score-bar { height: 10px; border-radius: 6px; background: #16233a; overflow: hidden; margin: 4px 0 12px; }
 .score-bar i { display: block; height: 100%; background: linear-gradient(90deg, #57d38c, #ffd98a); }
+#route-strip .stop-name.edge-l { transform: none; margin-left: 12px; }
+#route-strip .stop-name.edge-r { transform: translateX(-100%); }
 @media (max-width: 430px) {
   #speedo { width: 104px; height: 104px; }
   #cab-readouts { grid-template-columns: 1fr; }
   .readout:nth-child(3), .readout:nth-child(4) { display: none; }
-  .cab-btn { min-width: 56px; min-height: 44px; }
-  #prompt { bottom: 252px; font-size: 15px; }
+  #cab { flex-wrap: wrap; align-items: flex-end; }
+  #instruments { display: contents; }
+  #speedo { order: 1; }
+  #cab-readouts { order: 2; flex: 1; min-width: 104px; }
+  #lever-wrap { order: 3; }
+  #cab-buttons { order: 4; flex-direction: row; width: 100%; }
+  .cab-btn { flex: 1 1 0; min-width: 0; min-height: 46px; font-size: 16px; padding: 2px 0; }
+  .cab-btn span { font-size: 8px; letter-spacing: .02em; }
+  #dispatch { top: 188px; font-size: 13px; }
+  #prompt { bottom: 318px; font-size: 15px; }
 }
 @media (min-width: 760px) {
   #speedo { width: 160px; height: 160px; }

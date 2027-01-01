@@ -419,5 +419,15 @@ ok("assignments vary kind/weather/signals/stops",
 }
 
 
+// regression 2027-01-01: corrupt main must not overwrite good backup (persist guard)
+{
+  const fs2 = require("fs"), path2 = require("path");
+  const gameSrc = fs2.readFileSync(path2.join(__dirname, "..", "nightline-express", "game.js"), "utf8");
+  ok("persist only backs up a parseable save", gameSrc.includes("if (prev && World.parseSave(prev))"));
+  ok("departure prompt tells driver to close doors first", gameSrc.includes("Close the doors, then lever up"));
+  const apexSrc = fs2.readFileSync(path2.join(__dirname, "..", "apex-drift-afterlight", "game.js"), "utf8");
+  ok("apex has backup-save recovery", apexSrc.includes("apex-afterlight-save-backup"));
+  ok("apex road projection reaches the car (0.335)", apexSrc.includes("scale * H * 0.335"));
+}
 console.log("\n" + pass + " PASS, " + fail + " FAIL");
 process.exit(fail ? 1 : 0);

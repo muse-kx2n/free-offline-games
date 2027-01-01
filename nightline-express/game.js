@@ -25,7 +25,7 @@
   function persist() {
     try {
       var prev = localStorage.getItem(SAVE_KEY);
-      if (prev) localStorage.setItem(BACKUP_KEY, prev);
+      if (prev && World.parseSave(prev)) localStorage.setItem(BACKUP_KEY, prev);
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     } catch (e) {}
   }
@@ -183,6 +183,7 @@
       (Sim.aiConflict(S) ? "Opposing freight is clearing into the Meridian loop — MJ2 will be red until the section is yours. " : "") +
       assignment.brief, 10);
     updateCabButtons(); updateHUD();
+    prompt("🚪 Close the doors, then lever up.");
   }
 
   function buildRouteStrip() {
@@ -190,7 +191,8 @@
     route.stations.forEach(function (st) {
       var pct = 2 + (st.atM / route.lengthMetres) * 96;
       html += '<div class="stop-dot" data-st="' + st.id + '" style="left:' + pct + '%"></div>' +
-              '<div class="stop-name" style="left:' + pct + '%">' + st.name.split(" ")[0].toUpperCase() + "</div>";
+              '<div class="stop-name' + (pct < 14 ? " edge-l" : pct > 86 ? " edge-r" : "") +
+              '" style="left:' + pct + '%">' + st.name.split(" ")[0].toUpperCase() + "</div>";
     });
     html += '<div class="train-dot" id="train-dot" style="left:2%"></div>';
     el.innerHTML = html;
@@ -583,7 +585,7 @@
     /* perspective helper: world offset d metres ahead -> screen */
     function proj(d, lateral) {
       var scale = 340 / (d + 14);
-      return { x: cx + lateral * scale * 3.2, y: horizon + (H - horizon) * Math.min(1, 26 / (d + 26)) * 1.55, s: scale };
+      return { x: cx + lateral * scale * 3.2 * Math.max(1, Math.min(2.4, W / 200)), y: horizon + (H - horizon) * Math.min(1, 26 / (d + 26)) * 1.55, s: scale };
     }
     /* ballast + rails */
     ctx.beginPath();
@@ -660,7 +662,7 @@
       ctx.strokeStyle = "#ffd98a"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(near.x, near.y); ctx.lineTo(far.x, far.y); ctx.stroke();
       /* canopy + sign at marker */
-      var mp = proj(Math.max(0, d), side * 4.6), mh = mp.s * 20;
+      var mp = proj(Math.max(0, d), side * 4.6), mh = Math.min(mp.s * 20, H * 0.16);
       ctx.fillStyle = "#141f33"; ctx.fillRect(mp.x - mh * 1.5, mp.y - mh * 1.25, mh * 3, mh * 0.16);
       ctx.fillStyle = "#0d1626"; ctx.strokeStyle = "#d4af69"; ctx.lineWidth = 1.4;
       var sw = Math.max(34, mh * 2.5), sh = Math.max(13, mh * 0.52);
@@ -674,7 +676,7 @@
       /* passengers */
       for (var pi = 0; pi < 6; pi++) {
         var pp = proj(Math.max(0, d - 30 + pi * 11), side * (4 + seeded(pi + st.atM) * 1.2));
-        var ph = pp.s * 6.4;
+        var ph = Math.min(pp.s * 6.4, H * 0.09);
         ctx.fillStyle = ["#31435f", "#4a3350", "#33503f", "#5a4632"][pi % 4];
         ctx.fillRect(pp.x - ph * 0.16, pp.y - ph, ph * 0.32, ph);
         ctx.beginPath(); ctx.arc(pp.x, pp.y - ph - ph * 0.14, ph * 0.15, 0, 7);

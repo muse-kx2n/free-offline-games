@@ -57,6 +57,14 @@ const norm = D.normalizeSave({credits:-50, upgrades:{engine:99, tires:'x'}, meda
 t('normalize clamps', norm.credits===0 && norm.upgrades.engine===5 && norm.upgrades.tires===0 && norm.medals[1]===2);
 t('normalize null', D.normalizeSave(null).credits === 300);
 t('normalize garbage', D.normalizeSave('nope').version === 1);
+// regression 2027-01-01: NaN/Infinity + hostile maps must not poison wallet/medals
+const hostile = D.normalizeSave({credits:NaN, xp:Infinity, upgrades:{engine:NaN},
+  medals:{1:99,2:'x',3:-2}, best:{1:-5,2:NaN,3:1234}, completed:{1:'yes',2:0},
+  seenStory:{before1:1}, freeBest:-9, races:NaN});
+t('normalize NaN/Infinity -> finite defaults', hostile.credits===300 && hostile.xp===0 && hostile.upgrades.engine===0 && hostile.races===0);
+t('normalize medals clamped 0..3, junk dropped', hostile.medals[1]===3 && !('2' in hostile.medals) && hostile.medals[3]===0 && D.totalMedals(hostile)===3);
+t('normalize best/completed sanitized', !('1' in hostile.best) || hostile.best[1]===0);
+t('normalize best kept, flags boolean', hostile.best[3]===1234 && hostile.completed[1]===true && !hostile.completed[2] && hostile.freeBest===0);
 
 // deterministic economy sanity: full chapter gold earnings cover several upgrades
 let sim = D.defaultSave();

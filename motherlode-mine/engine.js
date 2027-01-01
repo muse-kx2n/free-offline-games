@@ -1080,7 +1080,7 @@
       if (best) return best;
       var crew = nearestCrew(s);
       if (crew) return { id: "crew", label: "\uD83D\uDC4B " + crew.name.toUpperCase(), worker: crew };
-      return { id: "none", label: "\u26CF\uFE0F MINE" };
+      return { id: "none", label: "\uD83E\uDDED EXPLORE" };
     }
     var cart = s.carts[p.floor];
     if (cart && cart.state === "loading" && Math.abs(p.x - CART_X) < 130) {
@@ -1299,7 +1299,13 @@
   }
   function tutorialHint(s) {
     var p = s.player, d = derived(s);
-    if (s.stats.minedByHand < 5) return { text: "⛏️ Take the ladder down, find a sparkling vein, tap MINE", floor: "z1a", x: 900 };
+    if (s.stats.minedByHand < 5) {
+      if (p.floor === "surface")
+        return { text: "⛏️ Follow the arrow to the ladder down — walk to a sparkling vein and mining auto-starts", floor: "surface", x: LADDERS[0].x };
+      var vein = nearestNode(s, p.x, p.floor, 100000, {});
+      return { text: "⛏️ Walk to a sparkling vein — mining auto-starts, ore pops into your pack",
+               floor: p.floor, x: vein ? vein.x : 900 };
+    }
     if (bagCount(p.bag) >= d.bagCap * 0.8 && p.floor !== "surface")
       return { text: "🎒 Pack nearly full — load the gallery cart", floor: p.floor, x: CART_X };
     if (s.totalEarned < 100) return { text: "💰 Ride up / climb up and SELL at the ore yard", floor: "surface", x: SELL_X };
@@ -1407,91 +1413,125 @@
       nodes: s.nodes.filter(function (n) { return n.discovered || n.amount !== n.maxAmount; })
         .map(function (n) { return [n.id, n.amount, n.discovered ? 1 : 0]; }),
       mission: s.mission, claimedMissions: s.claimedMissions, stats: s.stats,
+      ledgerSeq: s.ledgerSeq || 0,
       settings: s.settings, sellMode: s.sellMode, ledger: s.ledger.slice(-30),
       lastSeen: Date.now()
     });
   }
   function cleanBag(b) {
     var out = emptyBag();
-    if (b) ORE_IDS.forEach(function (id) { out[id] = clamp(Math.floor(b[id] || 0), 0, 100000); });
+    if (b && typeof b === "object") ORE_IDS.forEach(function (id) {
+      var v = b[id];
+      out[id] = (typeof v === "number" && isFinite(v)) ? clamp(Math.floor(v), 0, 100000) : 0;
+    });
     return out;
+  }
+  /* Save-integrity helpers: a schema-valid but type-corrupt save (hand-edited,
+     half-migrated, import-garbled) must be REPAIRED field-by-field, never
+     throw — a throw here kills boot before the backup save is even tried,
+     and the player's money/ore in the good fields is lost with it. */
+  function saveArr(v) { return Array.isArray(v) ? v : []; }
+  function saveObj(v) { return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; }
+  function saveNum(v, fallback) { return (typeof v === "number" && isFinite(v)) ? v : fallback; }
+  function realFloor(id) {
+    for (var i = 0; i < FLOORS.length; i++) if (FLOORS[i].id === id) return FLOORS[i];
+    return null;
   }
   function isValidSave(json) {
     try {
       var o = JSON.parse(json);
-      return !!(o && o.schema === SCHEMA && typeof o.money === "number" && o.upgrades && o.builds);
+      return !!(o && typeof o === "object" && o.schema === SCHEMA &&
+                typeof o.money === "number" && isFinite(o.money) && o.upgrades && o.builds);
     } catch (e) { return false; }
   }
   function deserialize(json) {
-    var o = JSON.parse(json);
-    var s = newState(o.seed || 20270101);
-    s.time = o.time || 0; s.dayT = o.dayT !== undefined ? o.dayT : 0.32;
-    s.money = Math.max(0, o.money || 0); s.totalEarned = o.totalEarned || 0;
-    if (o.player) {
-      s.player.x = clamp(o.player.x || 1000, 70, WORLD.w - 70);
-      s.player.floor = floorById(o.player.floor) ? o.player.floor : "surface";
+    var o = saveObj(JSON.parse(json));
+    var s = newState(saveNum(o.seed, 20270101) || 20270101);
+    s.time = Math.max(0, saveNum(o.time, 0));
+    s.dayT = clamp(saveNum(o.dayT, 0.32), 0, 1);
+    s.money = Math.max(0, saveNum(o.money, 0));
+    s.totalEarned = Math.max(0, saveNum(o.totalEarned, 0));
+    if (o.player && typeof o.player === "object") {
+      s.player.x = clamp(saveNum(o.player.x, 1000), 70, WORLD.w - 70);
+      s.player.floor = realFloor(o.player.floor) ? o.player.floor : "surface";
       s.player.y = floorById(s.player.floor).y;
       s.player.bag = cleanBag(o.player.bag);
-      s.player.pickWear = o.player.pickWear || 0;
+      s.player.pickWear = Math.max(0, saveNum(o.player.pickWear, 0));
     }
     s.stockpile = cleanBag(o.stockpile); s.crushed = cleanBag(o.crushed); s.ingots = cleanBag(o.ingots);
     s.assayed = cleanBag(o.assayed); s.refined = cleanBag(o.refined); s.cutgems = cleanBag(o.cutgems);
-    (o.pickups || []).slice(0, 240).forEach(function (po) {
-      if (!ORES[po.ore] || !floorById(po.floor)) return;
+    saveArr(o.pickups).slice(0, 240).forEach(function (po) {
+      if (!po || typeof po !== "object" || !ORES[po.ore] || !realFloor(po.floor)) return;
       s.pickups.push({ id: ++s.pickupSeq, ore: po.ore, floor: po.floor,
-        x: clamp(po.x || 1000, 70, WORLD.w - 70), y: floorById(po.floor).y - 9,
+        x: clamp(saveNum(po.x, 1000), 70, WORLD.w - 70), y: floorById(po.floor).y - 9,
         vx: 0, vy: 0, rot: 0, vr: 0, settled: true, t: 0 });
     });
-    Object.keys(s.upgrades).forEach(function (k) { s.upgrades[k] = clamp((o.upgrades || {})[k] || 0, 0, UPGRADES[k].max); });
-    Object.keys(s.builds).forEach(function (k) { s.builds[k] = !!(o.builds || {})[k]; });
+    Object.keys(s.upgrades).forEach(function (k) { s.upgrades[k] = clamp(Math.floor(saveNum(saveObj(o.upgrades)[k], 0)), 0, UPGRADES[k].max); });
+    Object.keys(s.builds).forEach(function (k) { s.builds[k] = !!saveObj(o.builds)[k]; });
     if (!zoneUnlocked(s, floorById(s.player.floor).zone)) {
       s.player.floor = "surface"; s.player.y = WORLD.surfaceY;
     }
-    Object.keys(s.addons).forEach(function (k) { s.addons[k] = clamp((o.addons || {})[k] || 0, 0, ADDONS[k].max); });
-    (o.workers || []).slice(0, 40).forEach(function (wo) {
-      if (!ROLES[wo.role]) return;
+    Object.keys(s.addons).forEach(function (k) { s.addons[k] = clamp(Math.floor(saveNum(saveObj(o.addons)[k], 0)), 0, ADDONS[k].max); });
+    saveArr(o.workers).slice(0, 40).forEach(function (wo) {
+      if (!wo || typeof wo !== "object" || !ROLES[wo.role]) return;
       var w = mkWorker(s, wo.role);
-      if (wo.name) w.name = wo.name;
+      if (typeof wo.name === "string" && wo.name) w.name = wo.name.slice(0, 24);
       w.bag = cleanBag(wo.bag);
-      w.age = typeof wo.age === "number" ? wo.age : RAMP_SEC; // pre-ramp saves: crew already trained
+      w.age = Math.max(0, saveNum(wo.age, RAMP_SEC)); // pre-ramp saves: crew already trained
       s.workers.push(w);
     });
-    (o.piles || []).forEach(function (po) {
+    saveArr(o.piles).slice(0, 120).forEach(function (po) {
+      if (!po || typeof po !== "object" || !realFloor(po.floor)) return; // stranded-floor ore can never be collected
       var bag = cleanBag(po.bag);
-      if (bagCount(bag) > 0) s.piles.push({ id: ++s.pileSeq, x: po.x, floor: po.floor, bag: bag, claimedBy: null });
+      if (bagCount(bag) > 0) s.piles.push({ id: ++s.pileSeq,
+        x: clamp(saveNum(po.x, 1000), 70, WORLD.w - 70), floor: po.floor, bag: bag, claimedBy: null });
     });
-    (o.carts || []).forEach(function (co) {
-      var cart = s.carts[co.floor]; if (!cart) return;
+    saveArr(o.carts).forEach(function (co) {
+      if (!co || typeof co !== "object") return;
+      // own-property only: floor "__proto__" must not reach Object.prototype
+      if (!Object.prototype.hasOwnProperty.call(s.carts, co.floor)) return;
+      var cart = s.carts[co.floor];
       cart.cargo = cleanBag(co.cargo);
       var states = ["loading", "to-shaft", "rising", "waiting-space", "returning"];
       if (states.indexOf(co.state) >= 0) cart.state = co.state;
-      if (typeof co.x === "number") cart.x = clamp(co.x, WORLD.shaftX, CART_X);
-      if (typeof co.y === "number") cart.y = clamp(co.y, WORLD.surfaceY, floorById(co.floor).y);
-      cart.convT = clamp(+co.convT || 0, 0, 1);
+      cart.x = clamp(saveNum(co.x, CART_X), WORLD.shaftX, CART_X);
+      cart.y = clamp(saveNum(co.y, floorById(co.floor).y), WORLD.surfaceY, floorById(co.floor).y);
+      cart.convT = clamp(saveNum(co.convT, 0), 0, 1);
       if (cart.state === "loading") { cart.x = CART_X; cart.y = floorById(co.floor).y; }
     });
-    (o.nodes || []).forEach(function (na) {
-      var n = s.nodes[na[0]];
-      if (n) { n.amount = clamp(na[1], 0, n.maxAmount); n.discovered = !!na[2]; if (n.amount <= 0) n.respawnT = 240; }
+    saveArr(o.nodes).forEach(function (na) {
+      if (!Array.isArray(na)) return;
+      var n = (typeof na[0] === "number" && na[0] >= 0 && na[0] < s.nodes.length) ? s.nodes[na[0]] : null;
+      if (n) { n.amount = clamp(saveNum(na[1], n.maxAmount), 0, n.maxAmount);
+               n.discovered = !!na[2]; if (n.amount <= 0) n.respawnT = 240; }
     });
     s.stats.veinsFound = 0;
     var veins = {};
     s.nodes.forEach(function (n) { if (n.discovered) veins[n.vein] = true; });
     s.stats.veinsFound = Object.keys(veins).length;
-    s.mission = clamp(o.mission || 0, 0, MISSIONS.length);
-    s.claimedMissions = (o.claimedMissions || []).filter(function (id) {
-      return MISSIONS.some(function (m) { return m.id === id; });
+    s.mission = clamp(Math.floor(saveNum(o.mission, 0)), 0, MISSIONS.length);
+    s.claimedMissions = [];
+    saveArr(o.claimedMissions).forEach(function (id) { // dedupe: a doubled id must not inflate the mission count
+      if (s.claimedMissions.indexOf(id) < 0 &&
+          MISSIONS.some(function (m) { return m.id === id; })) s.claimedMissions.push(id);
     });
-    if (o.stats) Object.keys(s.stats).forEach(function (k) { if (typeof o.stats[k] === "number") s.stats[k] = o.stats[k]; });
+    Object.keys(s.stats).forEach(function (k) {
+      var v = saveObj(o.stats)[k];
+      if (typeof v === "number" && isFinite(v)) s.stats[k] = v;
+    });
     s.stats.veinsFound = Math.max(s.stats.veinsFound, Object.keys(veins).length);
-    if (o.settings) s.settings = o.settings;
-    s.sellMode = o.sellMode || "best";
-    s.bailoutDebt = Math.max(0, +o.bailoutDebt || 0);
-    s.bailoutReadyAt = Math.max(0, +o.bailoutReadyAt || 0);
-    s.throttleT = Math.max(0, +o.throttleT || 0);
-    s.offlineClaim = o.offlineClaim || null;
-    s.ledger = o.ledger || [];
-    s.lastSeen = o.lastSeen || 0;
+    var set = saveObj(o.settings); // merge onto defaults, never adopt a corrupt settings blob wholesale
+    s.settings = { sfx: clamp(saveNum(set.sfx, 0.8), 0, 1), amb: clamp(saveNum(set.amb, 0.5), 0, 1),
+                   shake: set.shake !== false, muted: !!set.muted };
+    s.sellMode = ["best", "premium", "raw", "crushed", "ingots"].indexOf(o.sellMode) >= 0 ? o.sellMode : "best";
+    s.bailoutDebt = Math.max(0, saveNum(o.bailoutDebt, 0));
+    s.bailoutReadyAt = Math.max(0, saveNum(o.bailoutReadyAt, 0));
+    s.throttleT = Math.max(0, saveNum(o.throttleT, 0));
+    s.offlineClaim = (o.offlineClaim && typeof o.offlineClaim === "object") ? o.offlineClaim : null;
+    s.ledger = saveArr(o.ledger).filter(function (e) { return e && typeof e === "object"; }).slice(-30);
+    s.ledgerSeq = Math.max(0, Math.floor(saveNum(o.ledgerSeq, 0)),
+      s.ledger.reduce(function (a, e) { return Math.max(a, Math.floor(saveNum(e.seq, 0))); }, 0));
+    s.lastSeen = Math.max(0, saveNum(o.lastSeen, 0));
     return s;
   }
   // Migrate the old pod game save: grant a starting stake, keep old save untouched.
@@ -1499,7 +1539,9 @@
     try {
       var o = JSON.parse(oldJson);
       if (!o || typeof o !== "object") return null;
-      var bonus = Math.min(5000, Math.floor((o.money || 0) * 0.25) + Math.floor((o.bestDepth || 0) * 2) + (o.wins || 0) * 1000);
+      var bonus = Math.max(0, Math.min(5000, Math.floor(Math.max(0, saveNum(o.money, 0)) * 0.25) +
+                    Math.floor(Math.max(0, saveNum(o.bestDepth, 0)) * 2) +
+                    Math.floor(Math.max(0, saveNum(o.wins, 0))) * 1000));
       var s = newState(20270101);
       s.money = 60 + bonus;
       s.stats.migrated = bonus;

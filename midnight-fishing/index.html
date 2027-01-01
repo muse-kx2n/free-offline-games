@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Midnight Fishing — G's Midnight Arcade</title>
+<meta name="description" content="Deep night fishing simulator: cast, hook and reel across 6 moonlit lakes, 31 species, gear upgrades, tournaments, add-on expansions and the legend of Old Midnight.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="hud" class="hidden">
+      <div id="hudTop">
+        <div class="hudBox"><div class="hudLabel">🪙 COINS</div><div class="hudVal" id="hudCoins">0</div></div>
+        <div class="hudBox center"><div class="hudLabel" id="hudLake">MOONLIT POND</div>
+          <div class="hudVal" id="hudPhase">🌙 Midnight</div><div class="hudSub" id="hudQuest"></div></div>
+        <div class="hudBox right"><div class="hudLabel">LEVEL</div><div class="hudVal" id="hudLevel">1</div>
+          <div id="xpTrack"><div id="xpFill"></div></div></div>
+      </div>
+    </div>
+    <button id="homeBtn" class="iconBtn hidden" aria-label="Home">⌂</button>
+    <button id="muteBtn" class="iconBtn" aria-label="Mute">🔊</button>
+    <div id="toast"></div>
+    <div id="actionZone" class="hidden">
+      <div id="prompt"></div>
+      <div id="meterWrap" class="meterWrap hidden">
+        <div class="meterLabel"><span id="meterName">POWER</span><span id="meterVal"></span></div>
+        <div class="meter" id="meter"><div class="zone" id="meterZone"></div><div class="needle" id="meterNeedle"></div><div class="fill hidden" id="meterFill"></div></div>
+      </div>
+      <div id="distWrap" class="meterWrap hidden">
+        <div class="meterLabel"><span>🎣 FISH DISTANCE</span><span id="distVal"></span></div>
+        <div class="meter plain"><div class="fill" id="distFill"></div></div>
+      </div>
+      <button id="bigBtn">CAST</button>
+    </div>
+    <div id="screen"></div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

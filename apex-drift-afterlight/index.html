@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Apex Drift: Afterlight Rally — G's Midnight Arcade</title>
+<meta name="description" content="Deep campaign night rally: 15 events, 3 districts, garage upgrades, rival ghosts, medals and story. Harbor chapter playable now.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <div id="hud" class="hidden">
+      <div id="hudTop">
+        <div class="hudBox"><div class="hudLabel" id="hudEvent">EVENT</div><div id="hudScore">0</div></div>
+        <div class="hudBox center"><div class="hudLabel">TIME</div><div id="hudTime">0:00</div></div>
+        <div class="hudBox right"><div class="hudLabel">SPEED</div><div id="hudSpeed">0</div></div>
+      </div>
+      <div id="rivalBar"><span id="rivalName">ROOK</span><div id="rivalTrack"><div id="rivalGhost"></div><div id="rivalYou"></div></div><span id="rivalGap"></span></div>
+      <div id="driftPop" class="hidden"></div>
+      <div id="boostWrap"><div id="boostFill"></div><span>BOOST</span></div>
+      <div id="countdown" class="hidden"></div>
+    </div>
+
+    <div id="touchUI" class="hidden">
+      <div id="steerZone">
+        <button class="touchBtn steer" id="btnLeft" aria-label="Steer left">◀</button>
+        <button class="touchBtn steer" id="btnRight" aria-label="Steer right">▶</button>
+      </div>
+      <div id="pedalZone">
+        <button class="touchBtn brake" id="btnBrake">BRAKE</button>
+        <button class="touchBtn hand" id="btnHand">DRIFT</button>
+        <button class="touchBtn gas" id="btnGas">GAS</button>
+      </div>
+    </div>
+
+    <button id="muteBtn" class="iconBtn" aria-label="Mute">🔊</button>
+    <button id="pauseBtn" class="iconBtn hidden" aria-label="Pause">⏸</button>
+
+    <div id="screen"></div>
+  </div>
+</div>
+<script src="campaign.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Free Offline Games — Midnight Arcade</title>
+<meta name="description" content="Free Offline Games: the Midnight Arcade collection — 22 free browser games and a downloadable offline Android app. Timber Empire, Motherlode, Nightline, Pool, Chess and more. No sign-up, play free, works offline.">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100svh; padding: 28px 18px 40px; color: #f5ecd7;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(120% 70% at 50% -10%, #2b3a6e 0%, transparent 60%),
+      radial-gradient(90% 60% at 85% 110%, #5a2a4e 0%, transparent 55%),
+      linear-gradient(180deg, #0a0f2a, #070a1d 60%, #05060f); }
+  h1 { font-size: clamp(30px, 8vw, 46px); letter-spacing: .5px; text-align: center;
+       text-shadow: 0 0 24px rgba(255,190,80,.45); }
+  .sub { text-align: center; color: #c9c2a8; margin: 8px 0 22px; font-size: 15px; }
+  .grid { display: grid; gap: 16px; max-width: 560px; margin: 0 auto; }
+  .panel { padding: 18px; border-radius: 18px;
+    background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+    border: 1px solid rgba(255,210,130,.35); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  .panel h2 { font-size: 18px; margin-bottom: 8px; }
+  .muted { color: #c9c2a8; font-size: 14px; line-height: 1.45; }
+  .xpbar { height: 12px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; margin: 10px 0 6px; }
+  .xpbar > div { height: 100%; background: linear-gradient(90deg,#f0b84e,#ffd98a); border-radius: 999px; }
+  .stats { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 700; margin-top: 8px; }
+  .btn { display: block; width: 100%; min-height: 56px; border: none; border-radius: 16px; cursor: pointer;
+    font-size: 17px; font-weight: 800; color: #1a1405; text-align: center; text-decoration: none; line-height: 56px;
+    background: linear-gradient(180deg,#ffd98a,#f0b84e); box-shadow: 0 8px 22px rgba(240,184,78,.3); }
+  .btn.alt { background: rgba(255,255,255,.1); color: #f5ecd7; border: 1px solid rgba(255,210,130,.4); box-shadow: none; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  a.card { display: block; padding: 20px; border-radius: 18px; text-decoration: none; color: inherit;
+    background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+    border: 1px solid rgba(255,210,130,.35);
+    box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.15); }
+  a.card:active { transform: scale(.99); }
+  .emoji { font-size: 40px; }
+  .game-icon { width: 88px; height: 88px; object-fit: cover; border-radius: 18px; display: block; border: 1px solid rgba(255,201,77,.35); box-shadow: 0 6px 18px rgba(0,0,0,.45); background: #101736; }
+  a.card.flagship .game-icon { width: 104px; height: 104px; }
+  .name { font-size: 22px; font-weight: 700; margin: 8px 0 4px; }
+  .desc { color: #d8d0b8; font-size: 14.5px; line-height: 1.45; }
+  .tag { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 999px;
+         font-size: 12px; font-weight: 700; letter-spacing: .6px; color: #1a1405;
+         background: linear-gradient(180deg, #ffd98a, #f0b84e); }
+  .medal { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; color: #ffd98a; min-height: 18px; }
+  .ach { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .ach:last-child { border-bottom: none; }
+  .ach .ic { font-size: 26px; }
+  .ach.locked { opacity: .45; }
+  .shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .item { text-align: center; padding: 14px 8px; border-radius: 14px; background: rgba(255,255,255,.05);
+          border: 1px solid rgba(255,210,130,.25); }
+  .item .ic { font-size: 34px; }
+  .item.locked { opacity: .55; }
+  .item button { margin-top: 8px; min-height: 40px; padding: 0 14px; border: none; border-radius: 999px;
+    font-weight: 800; cursor: pointer; color: #1a1405; background: linear-gradient(180deg,#ffd98a,#f0b84e); }
+  .item button:disabled { opacity: .4; cursor: default; }
+  textarea { width: 100%; min-height: 90px; border-radius: 12px; padding: 10px; margin: 10px 0;
+    background: rgba(0,0,0,.35); color: #f5ecd7; border: 1px solid rgba(255,210,130,.35); font-size: 12px; }
+  footer { text-align: center; color: #8f8aa5; font-size: 13px; margin-top: 30px; }
+</style>
+</head>
+<body>
+  <h1>🎮 Free Offline Games</h1>
+  <p class="sub">🌙 The Midnight Arcade collection — 22 free games, play in browser or download the offline app. Designed by Muse + ChatGPT + Grok, built for G.</p>
+  <p style="text-align:center;margin:0 auto 22px;max-width:560px"><a class="btn" href="midnight-arcade.apk" download>📱 Download Free Offline Games app (Android, works offline)</a></p>
+  <div class="grid"><a class="card flagship" href="../timber-empire/" data-game="timber-empire"><img class="game-icon" src="icons/timber-empire.webp" alt="Timber Empire icon" width="88" height="88" loading="lazy" decoding="async"><h3>Timber Empire ⭐</h3><p>Walk, chop, backpack, base sell, workers, factory, double all.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-ludo/" data-game="midnight-ludo"><img class="game-icon" src="icons/midnight-ludo.webp" alt="Midnight Ludo icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Ludo ⭐</h3><p>2-4 players, league rivals, themes/dice shop.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-pool/" data-game="midnight-pool"><img class="game-icon" src="icons/midnight-pool.webp" alt="Midnight Pool Masters icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Pool Masters ⭐</h3><p>Real 8/9-ball rules, league, cue shop, venues.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../nightline-express/" data-game="nightline-express"><img class="game-icon" src="icons/nightline-express.webp" alt="Nightline Express icon" width="88" height="88" loading="lazy" decoding="async"><h3>Nightline Express ⭐</h3><p>Drive the Harbour Night Mail: physics, signals, stations.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../lanternwatch/" data-game="lanternwatch"><img class="game-icon" src="icons/lanternwatch.webp" alt="Lanternwatch icon" width="88" height="88" loading="lazy" decoding="async"><h3>Lanternwatch ⭐</h3><p>Lighthouse keeper: beam, bells, rescue boats vs dark vessels.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../money-tycoon/" data-game="money-tycoon"><img class="game-icon" src="icons/money-tycoon.webp" alt="Money Tycoon icon" width="88" height="88" loading="lazy" decoding="async"><h3>Money Tycoon ⭐</h3><p>Walk the district: buy plots, build shops, stock shelves, serve customers.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-fishing/" data-game="midnight-fishing"><img class="game-icon" src="icons/midnight-fishing.webp" alt="Midnight Fishing icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Fishing ⭐</h3><p>31 species, 4+2 lakes, tournaments, legendary Old Midnight.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../motherlode-mine/" data-game="motherlode-mine"><img class="game-icon" src="icons/motherlode-mine.webp" alt="Motherlode Midnight Mine icon" width="88" height="88" loading="lazy" decoding="async"><h3>Motherlode: Midnight Mine ⭐</h3><p>Dig, sell ore, upgrade pod, reach 666m core. Add-on expansions.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../midnight-chess/" data-game="midnight-chess"><img class="game-icon" src="icons/midnight-chess.webp" alt="Midnight Chess icon" width="88" height="88" loading="lazy" decoding="async"><h3>Midnight Chess ⭐</h3><p>12-opponent circuit, Training Academy, puzzles, add-on packs, themes shop.</p><div class="meta" data-medal>—</div></a><a class="card flagship" href="../apex-drift-afterlight/" data-game="apex-drift-afterlight"><img class="game-icon" src="icons/apex-drift-afterlight.webp" alt="Apex Drift Afterlight icon" width="88" height="88" loading="lazy" decoding="async"><h3>Apex Drift: Afterlight Rally ⭐ FLAGSHIP</h3><p>Career campaign: 3 districts, Mara &amp; rival Rook, garage tuning, medals, ghost duel. Chapter 1 playable now.</p><div class="meta" data-medal>—</div></a>
+    <section class="panel" id="passportCard">
+      <h2>🛂 Arcade Passport</h2>
+      <div id="passportBody" class="muted">Welcome to Free Offline Games — the Midnight Arcade, G. Play any game to earn your first XP, medals and tokens.</div>
+    </section>
+    <section class="panel" id="dailyCard">
+      <h2>📅 Daily Challenge</h2>
+      <div id="dailyBody" class="muted"></div>
+    </section>
+    <div class="row">
+      <button class="btn" id="surpriseBtn">🎲 Surprise me</button>
+      <button class="btn alt" id="surpriseChallengeBtn">⚡ Surprise Challenge</button>
+    </div>
+    <a class="card" data-game="deep-sea-salvage" href="/deep-sea-salvage/">
+      <img class="game-icon" src="icons/deep-sea-salvage.webp" alt="Deep Sea Salvage icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Deep Sea Salvage</div>
+      <p class="desc">Flagship finale: dive the wreck, grapple treasure, bank it before oxygen runs out.</p>
+      <span class="tag">NEW · PREMIUM · GAME 12 · FINALE</span>
+          <span class="medal" data-medal="deep-sea-salvage"></span>
+    </a>
+    <a class="card" data-game="forklift-frenzy" href="/forklift-frenzy/">
+      <img class="game-icon" src="icons/forklift-frenzy.webp" alt="Forklift Frenzy icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Forklift Frenzy</div>
+      <p class="desc">Random warehouse every run. Lift, carry, deliver, do not drop the load.</p>
+      <span class="tag">NEW · PREMIUM · GAME 11</span>
+          <span class="medal" data-medal="forklift-frenzy"></span>
+    </a>
+    <a class="card" data-game="big-air-bmx" href="/big-air-bmx/">
+      <img class="game-icon" src="icons/big-air-bmx.webp" alt="Big Air Bmx icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Big Air BMX</div>
+      <p class="desc">Random dirt track every run. Flips, tailwhips, barspins, big air finale.</p>
+      <span class="tag">NEW · PREMIUM · GAME 10</span>
+          <span class="medal" data-medal="big-air-bmx"></span>
+    </a>
+    <a class="card" data-game="ten-pin-rush" href="/ten-pin-rush/">
+      <img class="game-icon" src="icons/ten-pin-rush.webp" alt="Ten Pin Rush icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Ten Pin Rush</div>
+      <p class="desc">90-second bowling: hook into the pocket, strikes, spares, golden pins.</p>
+      <span class="tag">NEW · PREMIUM · GAME 9</span>
+          <span class="medal" data-medal="ten-pin-rush"></span>
+    </a>
+    <a class="card" data-game="penalty-panic" href="/penalty-panic/">
+      <img class="game-icon" src="icons/penalty-panic.webp" alt="Penalty Panic icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Penalty Panic</div>
+      <p class="desc">Swipe penalties past an ever-smarter keeper. Curl, top bins, sudden death.</p>
+      <span class="tag">NEW · PREMIUM · GAME 8</span>
+          <span class="medal" data-medal="penalty-panic"></span>
+    </a>
+    <a class="card" data-game="bankshot" href="/bankshot/">
+      <img class="game-icon" src="icons/bankshot.webp" alt="Bankshot icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Bankshot Masters</div>
+      <p class="desc">12 pool trick-shot levels: called pockets, bank shots, combos. Earn 36 stars.</p>
+      <span class="tag">NEW · PREMIUM · GAME 7</span>
+          <span class="medal" data-medal="bankshot"></span>
+    </a>
+    <a class="card" data-game="apex-drift" href="/apex-drift/">
+      <img class="game-icon" src="icons/apex-drift.webp" alt="Apex Drift icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Apex Drift: Night Circuit</div>
+      <p class="desc">Wet night circuit drifting. Hold drift through bends, chain combos, hit checkpoints, dodge barriers.</p>
+      <span class="tag">NEW · PREMIUM · GAME 6</span>
+          <span class="medal" data-medal="apex-drift"></span>
+    </a>
+    <a class="card" data-game="harbor-run" href="/harbor-run/">
+      <img class="game-icon" src="icons/harbor-run.webp" alt="Harbor Run icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Harbor Run: Storm Wake</div>
+      <p class="desc">Pseudo-3D speedboat checkpoint race through a stormy harbour. Steer through gates, dodge rocks, beat the clock.</p>
+      <span class="tag">NEW · PREMIUM · GAME 5</span>
+          <span class="medal" data-medal="harbor-run"></span>
+    </a>
+    <a class="card" data-game="clayline" href="/clayline/">
+      <img class="game-icon" src="icons/clayline.webp" alt="Clayline icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Clayline: Trap Breaker</div>
+      <p class="desc">Dusk countryside clay shooting. Drag the reticle, release to fire, shatter spinning clays and golden bonuses.</p>
+      <span class="tag">NEW · PREMIUM · GAME 4</span>
+          <span class="medal" data-medal="clayline"></span>
+    </a>
+    <a class="card" data-game="streetball" href="/streetball/">
+      <img class="game-icon" src="icons/streetball.webp" alt="Streetball icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Streetball: Buzzer Beater</div>
+      <p class="desc">Floodlit 60-second shooting challenge. Drag back, release, swish for bonuses and build your streak.</p>
+      <span class="tag">NEW · PREMIUM · GAME 3</span>
+          <span class="medal" data-medal="streetball"></span>
+    </a>
+    <a class="card" data-game="pocket-pool" href="/pocket-pool/">
+      <img class="game-icon" src="icons/pocket-pool.webp" alt="Pocket Pool icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Pocket Pool</div>
+      <p class="desc">Realistic 90-second table-clear challenge. Drag back from the cue ball, release, and pot every ball before the clock runs out.</p>
+      <span class="tag">NEW · GAME 2</span>
+          <span class="medal" data-medal="pocket-pool"></span>
+    </a>
+    <a class="card" data-game="rocket-jubilee" href="../rocket-jubilee/">
+      <img class="game-icon" src="icons/rocket-jubilee.webp" alt="Rocket Jubilee icon" width="88" height="88" loading="lazy" decoding="async">
+      <div class="name">Rocket Jubilee</div>
+      <p class="desc">One-tap fireworks launcher. Thread every golden ring, light up the skyline.</p>
+      <span class="tag">FIREWORKS</span>
+          <span class="medal" data-medal="rocket-jubilee"></span>
+    </a>
+    <section class="panel">
+      <h2>🏆 Achievements</h2>
+      <div id="achievements"></div>
+    </section>
+    <section class="panel">
+      <h2>🎁 Collection Shelf</h2>
+      <p class="muted">Cosmetics bought with Arcade Tokens you earn by playing. No purchases, ever.</p>
+      <div class="shelf" id="shelf" style="margin-top:12px"></div>
+    </section>
+    <section class="panel">
+      <h2>💾 Passport Backup</h2>
+      <p class="muted">Export your profile JSON, or paste one here to import it.</p>
+      <textarea id="profileJson" placeholder="Your passport JSON appears here…"></textarea>
+      <div class="row">
+        <button class="btn alt" id="exportBtn">Export</button>
+        <button class="btn alt" id="importBtn">Import</button>
+      </div>
+      <p class="muted" id="backupMsg" style="margin-top:8px"></p>
+    </section>
+  </div>
+  <footer>playfreeofflinegames.pages.dev · Free Offline Games · the Midnight Arcade collection</footer>
+<script src="passport.js"></script>
+<script>
+(function () {
+  var P = window.ArcadePassport;
+  var MEDAL_ICON = { bronze: "🥉 Bronze medal", silver: "🥈 Silver medal", gold: "🥇 Gold medal" };
+  function pretty(id) { return id.replace(/-/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+  function render() {
+    var p = P.load(), rank = P.rankFor(p.xp);
+    var medalCount = Object.keys(p.medals).length;
+    document.getElementById("passportBody").innerHTML =
+      "<strong style='font-size:20px;color:#ffd98a'>" + rank.title + "</strong>" +
+      "<div class='xpbar'><div style='width:" + Math.round(rank.progress * 100) + "%'></div></div>" +
+      "<div>" + p.xp + " XP" + (rank.nextAt ? " · " + (rank.nextAt - p.xp) + " to " + rank.nextTitle : " · max rank") + "</div>" +
+      "<div class='stats'><span>🏅 " + medalCount + " / " + P.GAMES.length + " medals</span>" +
+      "<span>🪙 " + p.tokens + " tokens</span>" +
+      "<span>🏆 " + Object.keys(p.achievements).length + " / " + P.ACHIEVEMENTS.length + " achievements</span></div>" +
+      (p.xp === 0 ? "<p style='margin-top:8px'>Welcome, G — your passport is blank and ready. Finish a game to stamp page one.</p>" : "");
+    var d = P.dailyChallenge();
+    var done = p.daily.date === d.date && p.daily.done;
+    document.getElementById("dailyBody").innerHTML =
+      "<p><strong style='color:#ffd98a'>" + pretty(d.game) + "</strong> — " + d.variation + "</p>" +
+      "<p style='margin:6px 0 12px'>" + (done ? "✅ Completed today. Come back tomorrow!" : "Same challenge all day. Bonus: +150 XP, +15 tokens.") + "</p>" +
+      "<a class='btn' href='" + d.url + "'>" + (done ? "Play again" : "Play today's challenge") + "</a>";
+    document.querySelectorAll("[data-medal]").forEach(function (el) {
+      var g = el.getAttribute("data-medal");
+      el.textContent = p.medals[g] ? MEDAL_ICON[p.medals[g]] + (p.best[g] ? " · best " + p.best[g] : "")
+                                   : (p.completed[g] ? "✅ Completed" : "");
+    });
+    document.getElementById("achievements").innerHTML = P.ACHIEVEMENTS.map(function (a) {
+      var got = !!p.achievements[a.id];
+      return "<div class='ach" + (got ? "" : " locked") + "'><div class='ic'>" + a.icon + "</div>" +
+        "<div><strong>" + a.name + "</strong>" + (got ? " ✅" : " 🔒") +
+        "<div class='muted'>" + a.desc + "</div></div></div>";
+    }).join("");
+    document.getElementById("shelf").innerHTML = P.COSMETICS.map(function (c) {
+      var owned = p.cosmetics.indexOf(c.id) >= 0;
+      return "<div class='item" + (owned ? "" : " locked") + "'><div class='ic'>" + c.icon + "</div>" +
+        "<div><strong>" + c.name + "</strong></div>" +
+        (owned ? "<div class='muted'>Owned ✅</div>"
+               : "<button data-buy='" + c.id + "'" + (p.tokens < c.cost ? " disabled" : "") + ">🪙 " + c.cost + " tokens</button>") +
+        "</div>";
+    }).join("");
+    document.querySelectorAll("[data-buy]").forEach(function (b) {
+      b.addEventListener("click", function () { if (P.buyCosmetic(b.getAttribute("data-buy"))) render(); });
+    });
+  }
+  document.getElementById("surpriseBtn").addEventListener("click", function () { location.href = P.surprise(false).url; });
+  document.getElementById("surpriseChallengeBtn").addEventListener("click", function () { location.href = P.surprise(true).url; });
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    document.getElementById("profileJson").value = P.exportProfile();
+    document.getElementById("backupMsg").textContent = "Copy this JSON somewhere safe.";
+  });
+  document.getElementById("importBtn").addEventListener("click", function () {
+    try { P.importProfile(document.getElementById("profileJson").value); render();
+      document.getElementById("backupMsg").textContent = "Passport imported ✅";
+    } catch (e) { document.getElementById("backupMsg").textContent = "That JSON is not a valid passport."; }
+  });
+  render();
+})();
+</script>
+</body>
+</html>

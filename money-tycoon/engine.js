@@ -1,0 +1,616 @@
+/* Money Tycoon: Commercial Empire — pure simulation engine.
+   commercial-empire-1 · Council Build 04. No DOM, deterministic RNG.
+   Stock has one authoritative location: supplier truck, warehouse,
+   player/stocker crate, shelf, customer basket, or sold. */
+(function (global) {
+  'use strict';
+  var MARKER = 'commercial-empire-1';
+  var SAVE_KEY = 'money-tycoon-district-save-v1';
+  var BACKUP_KEY = 'money-tycoon-district-save-v1-backup';
+  var OLD_SAVE_KEY = 'money-tycoon-save-v1';
+  var WORLD = { w: 1680, h: 1050, streetY: 565 };
+
+  var PRODUCTS = {
+    bread:  { id:'bread',  biz:'grocery',  name:'Bread',  icon:'🍞', cost:2,  price:6 },
+    milk:   { id:'milk',   biz:'grocery',  name:'Milk',   icon:'🥛', cost:3,  price:12 },
+    apples: { id:'apples', biz:'grocery',  name:'Apples', icon:'🍎', cost:1.5,price:5 },
+    coffee: { id:'coffee', biz:'cafe',     name:'Coffee', icon:'☕', cost:2,  price:10 },
+    pastry: { id:'pastry', biz:'cafe',     name:'Pastry', icon:'🥐', cost:3,  price:12 },
+    tea:    { id:'tea',    biz:'cafe',     name:'Tea',    icon:'🍵', cost:1.5,price:8 },
+    parts:  { id:'parts',  biz:'workshop', name:'Parts',  icon:'⚙️', cost:9,  price:22 },
+    gadget: { id:'gadget', biz:'workshop', name:'Gadget', icon:'🔧', cost:0,  price:55, made:true }
+  };
+  var BIZ = {
+    grocery:  { id:'grocery',  name:'Midnight Grocery', icon:'🛒', plot:800,  build:400, rent:14, util:4,
+      x:110,y:110,w:420,h:320, door:{x:320,y:445}, counter:{x:320,y:360}, color:'#2e7d5b', roof:'#17452f',
+      products:['bread','milk','apples'], blurb:'Everyday staples, steady footfall, thin margins.' },
+    cafe:     { id:'cafe',     name:'Lantern Café', icon:'☕', plot:1500, build:700, rent:20, util:6,
+      x:1150,y:110,w:420,h:320, door:{x:1360,y:445}, counter:{x:1360,y:360}, color:'#8a5a2b', roof:'#4d2f12',
+      products:['coffee','pastry','tea'], blurb:'High margins, queue-sensitive, reputation hungry.' },
+    workshop: { id:'workshop', name:'Brass Workshop', icon:'🛠️', plot:2500, build:1100, rent:24, util:8,
+      x:300,y:680,w:460,h:310, door:{x:530,y:665}, counter:{x:530,y:760}, color:'#3d5a80', roof:'#1d2f47',
+      products:['parts','gadget'], blurb:'Operator turns 2 parts into a $55 gadget.' }
+  };
+  var WAREHOUSE = { x:650,y:120,w:380,h:300, door:{x:840,y:435}, dock:{x:840,y:475}, name:'District Warehouse' };
+  var ROLES = {
+    cashier:  { id:'cashier',  name:'Cashier',  icon:'🧾', wage:12, color:'#ffd166' },
+    stocker:  { id:'stocker',  name:'Stocker',  icon:'📦', wage:11, color:'#7bd88f' },
+    operator: { id:'operator', name:'Operator', icon:'🛠️', wage:15, color:'#7cc7ff' },
+    manager:  { id:'manager',  name:'Manager',  icon:'🎩', wage:20, color:'#e6a8ff' }
+  };
+  var NAMES = ['Ada','Bruno','Cleo','Dario','Elin','Felix','Greta','Hugo','Ines','Jonas','Kira','Lars','Mina','Nils','Odette','Piotr','Rosa','Sven','Tara','Ulf'];
+  var MISSIONS = [
+    { id:'m1', name:'First Plot', desc:'Buy the grocery plot', reward:150, check:function(s){return s.biz.grocery.owned;} },
+    { id:'m2', name:'Open for Business', desc:'Build & open the grocery', reward:200, check:function(s){return s.biz.grocery.open;} },
+    { id:'m3', name:'First Delivery', desc:'Receive a supplier delivery', reward:150, check:function(s){return s.stats.deliveries>=1;} },
+    { id:'m4', name:'Stocked Shelves', desc:'Stock 20 items on shelves', reward:200, check:function(s){return s.stats.stocked>=20;} },
+    { id:'m5', name:'First Customers', desc:'Serve 10 customers', reward:250, check:function(s){return s.stats.served>=10;} },
+    { id:'m6', name:'Hire Help', desc:'Hire any worker', reward:250, check:function(s){return s.workers.length>=1;} },
+    { id:'m7', name:'Till Time', desc:'Collect $300 of revenue', reward:300, check:function(s){return s.stats.collected>=300;} },
+    { id:'m8', name:'Second Business', desc:'Own 2 businesses', reward:600, check:function(s){return ownedCount(s)>=2;} },
+    { id:'m9', name:'Full Team', desc:'Employ 4 workers', reward:700, check:function(s){return s.workers.length>=4;} },
+    { id:'m10', name:'Good Name', desc:'Reach 65 reputation', reward:800, check:function(s){return s.reputation>=65;} },
+    { id:'m11', name:'Whole District', desc:'Own all 3 businesses', reward:1500, check:function(s){return ownedCount(s)>=3;} },
+    { id:'m12', name:'Commercial Empire', desc:'Earn $25,000 lifetime revenue', reward:3000, check:function(s){return s.stats.revenue>=25000;} }
+  ];
+  function ownedCount(s){ return Object.keys(BIZ).filter(function(k){return s.biz[k].owned;}).length; }
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function dist(a,b){ var dx=a.x-b.x, dy=a.y-b.y; return Math.sqrt(dx*dx+dy*dy); }
+  function rng(s){ s.rngState=(s.rngState*1664525+1013904223)>>>0; return s.rngState/4294967296; }
+  function rrange(s,a,b){ return a+rng(s)*(b-a); }
+  function pick(s,arr){ return arr[Math.floor(rng(s)*arr.length)%arr.length]; }
+  function moneyFmt(v){ var neg=v<0; v=Math.abs(Math.round(v)); var out;
+    if(v>=1e6) out=(v/1e6).toFixed(2)+'M'; else if(v>=10000) out=(v/1000).toFixed(1)+'K'; else out=''+v;
+    return (neg?'-$':'$')+out; }
+
+  function emptyStock(){ var o={}; Object.keys(PRODUCTS).forEach(function(k){o[k]=0;}); return o; }
+  function newBiz(id){ return { id:id, owned:false, built:false, open:false, level:1, priceTier:1,
+    stock:emptyStock(), till:0, revenue:0, expenses:0, served:0, lost:0 }; }
+  function createState(opts){
+    opts=opts||{};
+    var s={ v:2, marker:MARKER, mode:opts.mode==='sandbox'?'sandbox':'campaign',
+      money: opts.mode==='sandbox'?20000:3200, reputation:50, time:0, dayT:0.35,
+      rngState:(opts.seed||1234567)>>>0, nextId:1,
+      player:{x:840,y:565,dir:1,carry:null,speed:235},
+      warehouse:{stock:emptyStock(),level:1},
+      biz:{grocery:newBiz('grocery'),cafe:newBiz('cafe'),workshop:newBiz('workshop')},
+      workers:[], customers:[], trucks:[], orders:[], ledger:[], events:[],
+      missionsClaimed:{}, marquee:0, offlineClaim:{token:'',lastAt:0}, emergencyAt:-9999, spawnT:2, wageT:60, rentT:60,
+      stats:{served:0,lost:0,revenue:0,collected:0,deliveries:0,stocked:0,ordered:0,wages:0,rent:0,produced:0,playSec:0},
+      settings:{sfx:0.8,amb:0.5,shake:true,muted:false},
+      createdAt:opts.now||0,lastSeen:opts.now||0,migrated:false,offlineNote:'' };
+    if(s.mode==='sandbox'){ Object.keys(BIZ).forEach(function(k){s.biz[k].owned=true;s.biz[k].built=true;}); }
+    return s;
+  }
+  function ledger(s,amount,reason,bizId){
+    amount=Math.round(amount*100)/100; if(!amount) return 0;
+    s.money=Math.round((s.money+amount)*100)/100;
+    s.ledger.push({t:Math.round(s.time),amount:amount,reason:reason,biz:bizId||''});
+    if(s.ledger.length>240) s.ledger.splice(0,s.ledger.length-240);
+    if(bizId&&s.biz[bizId]){ if(amount>0&&reason==='sale'){} else if(amount<0) s.biz[bizId].expenses-=amount; }
+    return amount;
+  }
+  function event(s,type,data){ s.events.push(Object.assign({type:type},data||{})); if(s.events.length>80)s.events.shift(); }
+  function shelfCap(s,b){ return 60+(b.level-1)*40; }
+  function shelfTotal(b){ return Object.keys(b.stock).reduce(function(a,k){return a+b.stock[k];},0); }
+  function warehouseCap(s){ return 240+(s.warehouse.level-1)*160; }
+  function warehouseTotal(s){ return Object.keys(s.warehouse.stock).reduce(function(a,k){return a+s.warehouse.stock[k];},0); }
+  function pendingUnits(s){ return s.orders.reduce(function(a,o){return a+o.qty;},0)+
+    s.trucks.reduce(function(a,t){return a+(t.cargo?t.cargo.qty:0);},0); }
+  function priceMult(s){ return Math.min(1.95, Math.pow(1.25,s.marquee)); } // prices only, explicit cap
+  function workerEfficiency(s,w){ // Grok: new staff ramp, hiring is not instant-full-power
+    var age=Math.max(0,s.time-(w.hiredAt||0)); return Math.min(1,0.55+0.45*(age/300)); }
+  function effectivePriceMult(s,b){ return Math.min(8,([0.85,1,1.2][b.priceTier]||1)*priceMult(s)); } // hard cap x8
+  function unitPrice(s,b,prod){ var tier=[0.85,1,1.2][b.priceTier]||1;
+    return Math.round(PRODUCTS[prod].price*tier*priceMult(s)*100)/100; } // tier*marquee max 2.34x, under x8 hard cap
+
+  function buyPlot(s,id){ var b=s.biz[id],d=BIZ[id]; if(!b||b.owned) return {ok:false,why:'Already owned'};
+    if(s.money<d.plot) return {ok:false,why:'Need '+moneyFmt(d.plot)};
+    ledger(s,-d.plot,'buy-plot',id); b.owned=true; event(s,'buy',{biz:id}); checkMissions(s); return {ok:true}; }
+  function buildBiz(s,id){ var b=s.biz[id],d=BIZ[id]; if(!b.owned) return {ok:false,why:'Buy the plot first'};
+    if(b.built) return {ok:false,why:'Already built'};
+    if(s.money<d.build) return {ok:false,why:'Need '+moneyFmt(d.build)};
+    ledger(s,-d.build,'build',id); b.built=true; event(s,'build',{biz:id}); checkMissions(s); return {ok:true}; }
+  function upgradeBiz(s,id){ var b=s.biz[id]; if(!b.built||b.level>=3) return {ok:false,why:b.level>=3?'Max level':'Build first'};
+    var cost=b.level===1?900:2000; if(s.money<cost) return {ok:false,why:'Need '+moneyFmt(cost)};
+    ledger(s,-cost,'upgrade',id); b.level++; event(s,'upgrade',{biz:id}); return {ok:true,cost:cost}; }
+  function upgradeWarehouse(s){ if(s.warehouse.level>=3) return {ok:false,why:'Max level'};
+    var cost=s.warehouse.level===1?800:1800; if(s.money<cost) return {ok:false,why:'Need '+moneyFmt(cost)};
+    ledger(s,-cost,'warehouse-upgrade'); s.warehouse.level++; return {ok:true,cost:cost}; }
+  function toggleOpen(s,id){ var b=s.biz[id]; if(!b.built) return {ok:false,why:'Build first'};
+    b.open=!b.open; event(s,b.open?'open':'close',{biz:id}); checkMissions(s); return {ok:true,open:b.open}; }
+  function setPriceTier(s,id,tier){ s.biz[id].priceTier=clamp(tier|0,0,2); return {ok:true}; }
+  function buyMarquee(s){ if(s.marquee>=3) return {ok:false,why:'Max level'};
+    var cost=[1200,2500,5000][s.marquee]; if(s.money<cost) return {ok:false,why:'Need '+moneyFmt(cost)};
+    ledger(s,-cost,'addon-marquee'); s.marquee++; return {ok:true,cost:cost}; }
+
+  function placeOrder(s,prod,qty){
+    var p=PRODUCTS[prod]; if(!p||p.made) return {ok:false,why:'Cannot order that'};
+    qty=clamp(Math.floor(qty)||0,1,200);
+    if(warehouseTotal(s)+pendingUnits(s)+qty>warehouseCap(s)) return {ok:false,why:'Warehouse full (incl. incoming)'};
+    var cost=Math.round(p.cost*qty*100)/100;
+    if(s.money<cost) return {ok:false,why:'Need '+moneyFmt(cost)};
+    ledger(s,-cost,'supplier-order',p.biz); s.stats.ordered+=qty;
+    var order={id:s.nextId++,prod:prod,qty:qty,cost:cost,t:rrange(s,6,10)};
+    s.orders.push(order); event(s,'order',{prod:prod,qty:qty}); return {ok:true,order:order,cost:cost};
+  }
+  function takeCrate(s,prod,qty){
+    if(s.player.carry) return {ok:false,why:'Already carrying a crate'};
+    qty=clamp(Math.floor(qty)||10,1,12);
+    var have=s.warehouse.stock[prod]||0; qty=Math.min(qty,have);
+    if(qty<=0) return {ok:false,why:'None in warehouse'};
+    s.warehouse.stock[prod]-=qty; s.player.carry={prod:prod,qty:qty};
+    event(s,'crate',{prod:prod,qty:qty}); return {ok:true,qty:qty};
+  }
+  function stockShelf(s,id){
+    var b=s.biz[id],c=s.player.carry;
+    if(!c) return {ok:false,why:'Carry a crate first'};
+    if(PRODUCTS[c.prod].biz!==id) return {ok:false,why:PRODUCTS[c.prod].name+' belongs at '+BIZ[PRODUCTS[c.prod].biz].name};
+    var room=shelfCap(s,b)-shelfTotal(b); if(room<=0) return {ok:false,why:'Shelves full'};
+    var put=Math.min(room,c.qty); b.stock[c.prod]+=put; c.qty-=put; s.stats.stocked+=put;
+    if(c.qty<=0) s.player.carry=null;
+    event(s,'stock',{biz:id,prod:c.prod,qty:put}); checkMissions(s); return {ok:true,put:put};
+  }
+  function returnCrate(s){ var c=s.player.carry; if(!c) return {ok:false,why:'Not carrying'};
+    s.warehouse.stock[c.prod]+=c.qty; s.player.carry=null; return {ok:true}; }
+  function collectTill(s,id){ var b=s.biz[id]; if(b.till<=0) return {ok:false,why:'Till empty'};
+    var amt=b.till; b.till=0; ledger(s,amt,'collect-revenue',id); s.stats.collected+=amt;
+    event(s,'collect',{biz:id,amount:amt}); checkMissions(s); return {ok:true,amount:amt}; }
+
+  function hire(s,role,bizId){
+    if(!ROLES[role]||!s.biz[bizId]||!s.biz[bizId].built) return {ok:false,why:'Build that business first'};
+    if(role==='operator'&&bizId!=='workshop') return {ok:false,why:'Operators work in the workshop'};
+    if(s.workers.length>=12) return {ok:false,why:'Crew cap 12'};
+    var fee=ROLES[role].wage*4;
+    if(s.money<fee) return {ok:false,why:'Signing fee '+moneyFmt(fee)};
+    ledger(s,-fee,'hire-fee',bizId);
+    var w={id:s.nextId++,role:role,biz:bizId,name:pick(s,NAMES),x:BIZ[bizId].door.x+rrange(s,-30,30),
+      y:WORLD.streetY+rrange(s,-20,20),state:'idle',tx:0,ty:0,timer:0,stuckT:0,lastX:0,lastY:0,
+      carry:null,reserve:'',reserveUntil:0,resting:false,workT:0,hiredAt:s.time,color:ROLES[role].color};
+    w.tx=w.x; w.ty=w.y; s.workers.push(w); event(s,'hire',{role:role,biz:bizId});
+    checkMissions(s); return {ok:true,worker:w};
+  }
+  function fire(s,workerId){ var i=s.workers.findIndex(function(w){return w.id===workerId;});
+    if(i<0) return {ok:false}; var w=s.workers[i];
+    if(w.carry) s.warehouse.stock[w.carry.prod]+=w.carry.qty;
+    s.workers.splice(i,1); return {ok:true}; }
+  function assign(s,workerId,bizId){ var w=s.workers.find(function(x){return x.id===workerId;});
+    if(!w||!s.biz[bizId].built) return {ok:false,why:'Build first'};
+    if(w.role==='operator'&&bizId!=='workshop') return {ok:false,why:'Operators: workshop only'};
+    if(w.carry){ s.warehouse.stock[w.carry.prod]+=w.carry.qty; w.carry=null; }
+    w.biz=bizId; w.state='idle'; w.reserve=''; return {ok:true}; }
+
+  function checkMissions(s){
+    if(s.mode==='sandbox') return [];
+    var done=[];
+    MISSIONS.forEach(function(m){ if(!s.missionsClaimed[m.id]&&m.check(s)){
+      s.missionsClaimed[m.id]=true; ledger(s,m.reward,'mission-reward'); done.push(m);
+      event(s,'mission',{id:m.id,name:m.name,reward:m.reward}); }});
+    return done;
+  }
+  function nextMission(s){ if(s.mode==='sandbox') return null;
+    for(var i=0;i<MISSIONS.length;i++) if(!s.missionsClaimed[MISSIONS[i].id]) return MISSIONS[i]; return null; }
+  function tutorialHint(s){
+    if(!s.biz.grocery.owned) return 'Walk to the grocery plot (top-left) and buy it';
+    if(!s.biz.grocery.built) return 'Build the grocery from the Build panel';
+    if(s.stats.deliveries===0&&s.orders.length===0&&!s.trucks.length) return 'Order supplies — truck delivers to the warehouse';
+    if(shelfTotal(s.biz.grocery)===0&&!s.player.carry) return 'Take a crate from the warehouse (centre)';
+    if(s.player.carry) return 'Carry the crate to the grocery shelves and stock it';
+    if(!s.biz.grocery.open) return 'Open the grocery and welcome customers';
+    if(s.workers.length===0) return 'Hire a cashier so queues move without you';
+    var m=nextMission(s); return m?('Mission: '+m.desc):'Grow the district — reputation brings customers';
+  }
+
+  /* ---- geometry / movement ---- */
+  function walls(){
+    var out=[];
+    function building(b,doorSide){
+      var t=14,gap=64,dx=b.x+b.w/2;
+      out.push({x:b.x,y:b.y,w:b.w,h:t}); // back wall (workshop door is north: gap below handled by side)
+      if(doorSide==='south'){
+        out.push({x:b.x,y:b.y+b.h-t,w:(dx-gap/2)-b.x,h:t});
+        out.push({x:dx+gap/2,y:b.y+b.h-t,w:(b.x+b.w)-(dx+gap/2),h:t});
+      } else {
+        out.pop();
+        out.push({x:b.x,y:b.y,w:(dx-gap/2)-b.x,h:t});
+        out.push({x:dx+gap/2,y:b.y,w:(b.x+b.w)-(dx+gap/2),h:t});
+        out.push({x:b.x,y:b.y+b.h-t,w:b.w,h:t});
+      }
+      out.push({x:b.x,y:b.y,w:t,h:b.h}); out.push({x:b.x+b.w-t,y:b.y,w:t,h:b.h});
+    }
+    building(BIZ.grocery,'south'); building(BIZ.cafe,'south'); building(BIZ.workshop,'north');
+    building(WAREHOUSE,'south');
+    return out;
+  }
+  var WALLS=walls();
+  function collide(p,r){
+    WALLS.forEach(function(w){
+      var nx=clamp(p.x,w.x,w.x+w.w), ny=clamp(p.y,w.y,w.y+w.h);
+      var dx=p.x-nx, dy=p.y-ny, d2=dx*dx+dy*dy;
+      if(d2<r*r){ if(d2<0.01){ p.y=w.y-r; } else { var d=Math.sqrt(d2); p.x=nx+dx/d*r; p.y=ny+dy/d*r; } }
+    });
+    p.x=clamp(p.x,-60,WORLD.w+60); p.y=clamp(p.y,24,WORLD.h-24);
+  }
+  function moveToward(s,p,tx,ty,speed,dt){
+    var dx=tx-p.x, dy=ty-p.y, d=Math.sqrt(dx*dx+dy*dy);
+    if(d<6) return true;
+    var step=Math.min(d,speed*dt); p.x+=dx/d*step; p.y+=dy/d*step;
+    if(Math.abs(dx)>2) p.dir=dx>0?1:-1;
+    collide(p,14); return dist(p,{x:tx,y:ty})<10;
+  }
+
+  var BUILDINGS=[{id:'grocery',x:BIZ.grocery.x,y:BIZ.grocery.y,w:BIZ.grocery.w,h:BIZ.grocery.h,out:{x:BIZ.grocery.door.x,y:BIZ.grocery.door.y+55},doorIn:{x:BIZ.grocery.door.x,y:BIZ.grocery.y+BIZ.grocery.h-28}},
+    {id:'cafe',x:BIZ.cafe.x,y:BIZ.cafe.y,w:BIZ.cafe.w,h:BIZ.cafe.h,out:{x:BIZ.cafe.door.x,y:BIZ.cafe.door.y+55},doorIn:{x:BIZ.cafe.door.x,y:BIZ.cafe.y+BIZ.cafe.h-28}},
+    {id:'workshop',x:BIZ.workshop.x,y:BIZ.workshop.y,w:BIZ.workshop.w,h:BIZ.workshop.h,out:{x:BIZ.workshop.door.x,y:BIZ.workshop.door.y-55},doorIn:{x:BIZ.workshop.door.x,y:BIZ.workshop.y+28}},
+    {id:'warehouse',x:WAREHOUSE.x,y:WAREHOUSE.y,w:WAREHOUSE.w,h:WAREHOUSE.h,out:{x:WAREHOUSE.door.x,y:WAREHOUSE.door.y+55},doorIn:{x:WAREHOUSE.door.x,y:WAREHOUSE.y+WAREHOUSE.h-28}}];
+  function zoneOf(pt){ for(var i=0;i<BUILDINGS.length;i++){ var b=BUILDINGS[i];
+    if(pt.x>b.x&&pt.x<b.x+b.w&&pt.y>b.y&&pt.y<b.y+b.h) return b; } return null; }
+  function navMove(s,p,tx,ty,speed,dt){
+    var key=Math.round(tx/24)+':'+Math.round(ty/24);
+    if(p._navKey!==key||!p._path||!p._path.length){
+      var from=zoneOf(p), to=zoneOf({x:tx,y:ty}), path=[];
+      if(from&&(!to||to.id!==from.id)){ path.push(from.doorIn,from.out,{x:from.out.x,y:WORLD.streetY}); }
+      if(to&&(!from||from.id!==to.id)){ path.push({x:to.out.x,y:WORLD.streetY},to.out,to.doorIn); }
+      path.push({x:tx,y:ty}); p._path=path; p._navKey=key;
+    }
+    while(p._path.length>1&&dist(p,p._path[0])<16) p._path.shift();
+    var wp=p._path[0];
+    var arrived=moveToward(s,p,wp.x,wp.y,speed,dt);
+    if(arrived&&p._path.length>1){ p._path.shift(); return false; }
+    return arrived&&p._path.length===1;
+  }
+  function shelfPoint(id,prod){ var b=BIZ[id], i=b.products.indexOf(prod);
+    return {x:b.x+80+i*((b.w-160)/Math.max(1,b.products.length-1||1)), y:b.y+105}; }
+  function queueSpot(id,index){ var b=BIZ[id], south=id!=='workshop';
+    return {x:b.counter.x+((index%3)-1)*34, y:b.counter.y+(south?52+Math.floor(index/3)*36:-52-Math.floor(index/3)*36)}; }
+
+  /* ---- customers ---- */
+  function openStocked(s){ return Object.keys(BIZ).filter(function(k){
+    var b=s.biz[k]; return b.built&&b.open&&shelfTotal(b)>0; }); }
+  function spawnCustomer(s){
+    var options=openStocked(s); if(!options.length) return null;
+    var weights=options.map(function(k){ var b=s.biz[k];
+      return Math.max(0.15,(0.5+s.reputation/100)*(1.25-b.priceTier*0.25)*(k==='cafe'?0.85:k==='workshop'?0.55:1.15)); });
+    var total=weights.reduce(function(a,w){return a+w;},0), roll=rng(s)*total, chosen=options[0];
+    for(var i=0;i<options.length;i++){ roll-=weights[i]; if(roll<=0){chosen=options[i];break;} }
+    var fromLeft=rng(s)<0.5;
+    var c={id:s.nextId++,biz:chosen,x:fromLeft?-20:WORLD.w+20,y:WORLD.streetY+rrange(s,-36,36),
+      state:'toDoor',basket:{},basketQty:0,patience:rrange(s,38,70)*(s.workers.some(function(w){return w.role==='manager'&&w.biz===chosen&&!w.resting;})?1.35:1),
+      timer:0,stuckT:0,color:pick(s,['#f4a261','#90e0a8','#8ecae6','#ffb3c7','#e9c46a','#cdb4db']),dir:fromLeft?1:-1,prod:''};
+    s.customers.push(c); return c;
+  }
+  function returnBasket(s,c){ var b=s.biz[c.biz];
+    Object.keys(c.basket).forEach(function(p){ b.stock[p]+=c.basket[p]; }); c.basket={}; c.basketQty=0; }
+  function customerLeave(s,c,happy){
+    if(c.state==='gone') return;
+    if(!happy) returnBasket(s,c);
+    c.state='leave';
+  }
+  function updateCustomer(s,c,dt){
+    var b=s.biz[c.biz], d=BIZ[c.biz];
+    c.timer+=dt;
+    if(c.state==='toDoor'){ if(navMove(s,c,d.door.x,d.door.y,150,dt)) c.state='toShelf'; }
+    else if(c.state==='toShelf'){
+      var avail=d.products.filter(function(p){return b.stock[p]>0;});
+      if(!avail.length){ b.lost++; s.stats.lost++; s.reputation=clamp(s.reputation-0.4,0,100);
+        event(s,'stockout',{biz:c.biz}); customerLeave(s,c,false); return; }
+      if(!c.prod||b.stock[c.prod]<=0) c.prod=pick(s,avail);
+      var sp=shelfPoint(c.biz,c.prod);
+      if(navMove(s,c,sp.x,sp.y+44,135,dt)){
+        var want=1+Math.floor(rng(s)*3), got=0;
+        // basket from shelf stock only — never sell unpossessed items
+        var order=avail.slice().sort(function(){return rng(s)-0.5;});
+        for(var i=0;i<order.length&&got<want;i++){ var take=Math.min(b.stock[order[i]],want-got);
+          if(take>0){ b.stock[order[i]]-=take; c.basket[order[i]]=(c.basket[order[i]]||0)+take; got+=take; } }
+        c.basketQty=got;
+        if(got<=0){ customerLeave(s,c,false); return; }
+        c.state='queue'; c.timer=0;
+      }
+    }
+    else if(c.state==='queue'){
+      var q=s.customers.filter(function(x){return x.biz===c.biz&&(x.state==='queue'||x.state==='checkout');});
+      var idx=q.indexOf(c), spot=queueSpot(c.biz,Math.max(0,idx));
+      navMove(s,c,spot.x,spot.y,130,dt);
+      c.patience-=dt;
+      if(c.patience<=0){ b.lost++; s.stats.lost++; s.reputation=clamp(s.reputation-1.2,0,100);
+        event(s,'walkout',{biz:c.biz}); customerLeave(s,c,false); }
+    }
+    else if(c.state==='checkout'){ navMove(s,c,d.counter.x,d.counter.y+(c.biz==='workshop'?-46:46),130,dt); }
+    else if(c.state==='leave'){
+      var exitX=c.x<WORLD.w/2?-30:WORLD.w+30;
+      if(navMove(s,c,exitX,WORLD.streetY,165,dt)) c.state='gone';
+    }
+    if(c.timer>240&&c.state!=='gone') customerLeave(s,c,false); // watchdog
+  }
+  function checkoutSpeed(s,bizId){
+    var cashierList=s.workers.filter(function(w){return w.role==='cashier'&&w.biz===bizId&&!w.resting;});
+    var cashiers=cashierList.length;
+    var eff=cashiers?cashierList.reduce(function(a,w){return a+workerEfficiency(s,w);},0)/cashiers:1;
+    var manager=s.workers.some(function(w){return w.role==='manager'&&w.biz===bizId&&!w.resting;});
+    var playerNear=dist(s.player,BIZ[bizId].counter)<130;
+    if(!cashiers&&!playerNear) return 0;
+    return (cashiers?eff:0.55)*(manager?1.45:1)*(1+(s.biz[bizId].level-1)*0.2);
+  }
+  function processCheckouts(s,dt){
+    Object.keys(BIZ).forEach(function(id){
+      var b=s.biz[id]; if(!b.open) return;
+      var front=s.customers.find(function(c){return c.biz===id&&c.state==='queue';});
+      var active=s.customers.find(function(c){return c.biz===id&&c.state==='checkout';});
+      if(!active&&front&&dist(front,queueSpot(id,0))<70){ front.state='checkout'; front.timer=0; front.claimUntil=s.time+25; active=front; }
+      if(!active) return;
+      var speed=checkoutSpeed(s,id);
+      if(speed<=0){ if(active.claimUntil&&s.time>active.claimUntil){ active.state='queue'; active.claimUntil=0; } return; }
+      active.claimUntil=s.time+25; // renewed while actually being served
+      active.timer+=dt*speed;
+      var need=1.6+active.basketQty*0.5;
+      if(active.timer>=need){
+        var total=0;
+        Object.keys(active.basket).forEach(function(p){ total+=unitPrice(s,b,p)*active.basket[p]; });
+        total=Math.round(total*100)/100;
+        b.till=Math.round((b.till+total)*100)/100; b.revenue+=total; b.served++;
+        s.stats.revenue+=total; s.stats.served++;
+        s.reputation=clamp(s.reputation+0.25,0,100);
+        event(s,'sale',{biz:id,amount:total,x:BIZ[id].counter.x,y:BIZ[id].counter.y});
+        active.basket={}; active.basketQty=0; active.state='leave'; active.timer=0;
+        checkMissions(s);
+      }
+    });
+  }
+
+  /* ---- workers ---- */
+  function workerTarget(s,w){
+    var d=BIZ[w.biz], b=s.biz[w.biz];
+    if(w.resting) return {x:d.door.x,y:WORLD.streetY+40,state:'rest'};
+    if(w.role==='cashier') return {x:d.counter.x+52,y:d.counter.y+(w.biz==='workshop'?-8:8),state:'work'};
+    if(w.role==='manager') return {x:d.x+d.w/2+Math.sin(s.time/7+w.id)*90,y:d.y+d.h/2+40,state:'work'};
+    if(w.role==='operator') return {x:d.x+120,y:d.y+180,state:'work'};
+    // stocker
+    if(w.carry) { var sp=shelfPoint(w.biz,w.carry.prod); return {x:sp.x,y:sp.y+44,state:'toShelf'}; }
+    return {x:WAREHOUSE.door.x,y:WAREHOUSE.door.y+30,state:'toWarehouse'};
+  }
+  function stockerLogic(s,w,dt){
+    var b=s.biz[w.biz];
+    if(w.state==='toWarehouse'||w.state==='idle'){
+      var t=workerTarget(s,w);
+      if(navMove(s,w,t.x,t.y,165*workerEfficiency(s,w),dt)){
+        // choose lowest shelf product available in warehouse, reserved by this worker
+        var prods=BIZ[w.biz].products.filter(function(p){return !PRODUCTS[p].made&&s.warehouse.stock[p]>0;});
+        prods.sort(function(a,c){return b.stock[a]-b.stock[c];});
+        var reserved=s.workers.filter(function(x){return x!==w&&x.reserve;}).map(function(x){return x.reserve;});
+        var prod=prods.find(function(p){return reserved.indexOf(w.biz+':'+p)<0;})||prods[0];
+        var room=shelfCap(s,b)-shelfTotal(b);
+        if(prod&&room>0){ var qty=Math.min(12,s.warehouse.stock[prod],room);
+          if(qty>0){ s.warehouse.stock[prod]-=qty; w.carry={prod:prod,qty:qty};
+            w.reserve=w.biz+':'+prod; w.reserveUntil=s.time+90; w.state='toShelf'; return; } }
+        w.state='idle'; w.timer=1.5;
+      } else w.state='toWarehouse';
+    } else if(w.state==='toShelf'&&w.carry){
+      var sp=shelfPoint(w.biz,w.carry.prod);
+      if(navMove(s,w,sp.x,sp.y+44,165*workerEfficiency(s,w),dt)){
+        var room2=shelfCap(s,b)-shelfTotal(b), put=Math.min(room2,w.carry.qty);
+        if(put>0){ b.stock[w.carry.prod]+=put; w.carry.qty-=put; s.stats.stocked+=put; event(s,'stock',{biz:w.biz,prod:w.carry.prod,qty:put}); }
+        if(w.carry.qty<=0){ w.carry=null; w.reserve=''; w.state='idle'; }
+        else { // shelves full: take remainder back, never delete
+          s.warehouse.stock[w.carry.prod]+=w.carry.qty; w.carry=null; w.reserve=''; w.state='idle'; w.timer=3; }
+        checkMissions(s);
+      }
+    }
+  }
+  function updateWorker(s,w,dt){
+    var before={x:w.x,y:w.y};
+    if(w.timer>0){ w.timer-=dt; }
+    if(w.role==='stocker'&&!w.resting){ if(w.timer<=0) stockerLogic(s,w,dt); }
+    else {
+      var t=workerTarget(s,w);
+      var arrived=navMove(s,w,t.x,t.y,160,dt);
+      w.state=w.resting?'rest':(arrived?'work':'move');
+      if(w.role==='operator'&&arrived&&!w.resting){
+        w.workT+=dt;
+        var b=s.biz.workshop;
+        if(w.workT>=6/workerEfficiency(s,w)){ w.workT=0;
+          if(b.open&&b.stock.parts>=2&&shelfTotal(b)<shelfCap(s,b)){
+            b.stock.parts-=2; b.stock.gadget+=1; s.stats.produced++;
+            event(s,'produce',{biz:'workshop'}); }
+        }
+      }
+      if(w.role==='manager'&&arrived&&!w.resting&&s.biz[w.biz].open)
+        s.reputation=clamp(s.reputation+dt*0.01,0,100);
+    }
+    // anti-stuck watchdog: repath via street
+    if(dist(before,w)<0.2&&w.state!=='work'&&w.state!=='rest'&&w.timer<=0){
+      w.stuckT+=dt;
+      if(w.stuckT>4){ w.stuckT=0; w.state='recover'; w.y+= (w.y<WORLD.streetY?26:-26); collide(w,14);
+        event(s,'recover',{worker:w.id}); if(w.role==='stocker'&&!w.carry) w.state='idle'; }
+    } else w.stuckT=0;
+  }
+
+  /* ---- trucks / orders ---- */
+  function updateTrucks(s,dt){
+    for(var i=s.orders.length-1;i>=0;i--){ var o=s.orders[i]; o.t-=dt;
+      if(o.t<=0){ s.orders.splice(i,1);
+        s.trucks.push({id:s.nextId++,x:-70,y:WORLD.streetY-58,state:'arrive',cargo:{prod:o.prod,qty:o.qty},timer:0}); } }
+    for(var j=s.trucks.length-1;j>=0;j--){ var t=s.trucks[j];
+      if(t.state==='arrive'){ t.x+=190*dt; if(t.x>=WAREHOUSE.dock.x-90){ t.state='unload'; t.timer=2.5; } }
+      else if(t.state==='unload'){ t.timer-=dt;
+        if(t.timer<=0){ // atomic delivery: reserved capacity guaranteed at order time
+          s.warehouse.stock[t.cargo.prod]+=t.cargo.qty; s.stats.deliveries++;
+          event(s,'delivery',{prod:t.cargo.prod,qty:t.cargo.qty}); t.cargo=null; t.state='leave';
+          checkMissions(s); } }
+      else if(t.state==='leave'){ t.x+=220*dt; if(t.x>WORLD.w+90) s.trucks.splice(j,1); }
+    }
+  }
+
+  /* ---- economy ticks ---- */
+  function economyTick(s){
+    var wageBill=s.workers.reduce(function(a,w){return a+ROLES[w.role].wage;},0);
+    if(wageBill>0){
+      if(s.money>=wageBill){ ledger(s,-wageBill,'wages'); s.stats.wages+=wageBill;
+        s.workers.forEach(function(w){w.resting=false;}); }
+      else { // treasury empty: crew rests, no debt spiral; collect till / sell to resume
+        s.workers.forEach(function(w){w.resting=true;});
+        event(s,'crew-rest',{}); }
+    }
+    Object.keys(BIZ).forEach(function(id){ var b=s.biz[id];
+      if(b.built){ var due=BIZ[id].rent+(b.open?BIZ[id].util:Math.round(BIZ[id].util/2));
+        ledger(s,-due,b.open?'rent-utilities':'rent-closed',id); s.stats.rent+=due; } });
+  }
+  function recoverTreasury(s){ // Grok: wage-empty recovery in ONE action, no soft deadlock
+    var collected=0;
+    Object.keys(BIZ).forEach(function(id){ if(s.biz[id].till>0){ collected+=s.biz[id].till;
+      ledger(s,s.biz[id].till,'collect-revenue',id); s.stats.collected+=s.biz[id].till; s.biz[id].till=0; } });
+    var credit=0;
+    if(s.money<150&&s.time-s.emergencyAt>600){ credit=250; s.emergencyAt=s.time;
+      ledger(s,credit,'emergency-credit'); }
+    if(s.money>0) s.workers.forEach(function(w){w.resting=false;});
+    event(s,'recover-treasury',{collected:collected,credit:credit});
+    checkMissions(s);
+    return {ok:true,collected:collected,credit:credit,money:s.money};
+  }
+  function bizProfitPerMin(s,id){
+    var b=s.biz[id]; if(!b.built) return 0;
+    var wages=s.workers.filter(function(w){return w.biz===id;})
+      .reduce(function(a,w){return a+ROLES[w.role].wage;},0);
+    return -(BIZ[id].rent+(b.open?BIZ[id].util:BIZ[id].util/2)+wages);
+  }
+
+  function step(s,dt,input){
+    dt=clamp(dt,0,0.1); s.time+=dt; s.stats.playSec+=dt;
+    s.dayT=(s.dayT+dt/360)%1; // 6-minute day
+    if(input&&(input.x||input.y)){
+      var len=Math.sqrt(input.x*input.x+input.y*input.y)||1;
+      var sp=s.player.speed*(s.player.carry?0.82:1);
+      s.player.x+=input.x/len*sp*dt; s.player.y+=input.y/len*sp*dt;
+      if(Math.abs(input.x)>0.1) s.player.dir=input.x>0?1:-1;
+      collide(s.player,15); s.player.x=clamp(s.player.x,24,WORLD.w-24);
+    }
+    s.workers.forEach(function(w){ if(w.reserve&&w.reserveUntil&&s.time>w.reserveUntil&&!w.carry){w.reserve='';} });
+    updateTrucks(s,dt);
+    s.workers.forEach(function(w){updateWorker(s,w,dt);});
+    s.customers.forEach(function(c){updateCustomer(s,c,dt);});
+    processCheckouts(s,dt);
+    s.customers=s.customers.filter(function(c){return c.state!=='gone';});
+    s.spawnT-=dt;
+    if(s.spawnT<=0){ spawnCustomer(s);
+      var demand=0.6+s.reputation/70+(ownedCount(s)-1)*0.25;
+      s.spawnT=rrange(s,2.6,5.8)/Math.max(0.4,demand); }
+    s.wageT-=dt; s.rentT-=dt;
+    if(s.wageT<=0){ s.wageT+=60; economyTick(s); }
+    checkMissions(s);
+    return s;
+  }
+  function simulate(s,seconds,dt){ dt=dt||0.25; var n=Math.floor(seconds/dt);
+    for(var i=0;i<n;i++){ // step clamps dt; call in slices
+      var left=dt; while(left>0){ var slice=Math.min(0.1,left); step(s,slice); left-=slice; } }
+    return s; }
+
+  /* ---- offline: bottleneck, stock-consuming, no duplication ---- */
+  function applyOffline(s,seconds){
+    var capped=Math.min(Math.max(0,seconds),2*3600);
+    if(capped<120) return {seconds:0,gross:0,costs:0,net:0};
+    var mins=capped/60, gross=0, costs=0;
+    Object.keys(BIZ).forEach(function(id){ var b=s.biz[id]; if(!b.built||!b.open) return;
+      var cashiers=s.workers.filter(function(w){return w.role==='cashier'&&w.biz===id;}).length;
+      var throughput=cashiers?cashiers*9:2; // customers/min bottleneck
+      var demand=(0.6+s.reputation/70)*8;
+      var sales=Math.min(throughput,demand)*mins*0.35; // 35% efficiency
+      var stockValue=BIZ[id].products.reduce(function(a,p){return a+b.stock[p]*unitPrice(s,b,p);},0);
+      var avgPrice=stockValue/Math.max(1,shelfTotal(b));
+      var units=Math.min(shelfTotal(b),Math.floor(sales*2));
+      var take=Math.min(stockValue,units*avgPrice);
+      // consume real stock FIFO so offline cannot invent goods
+      var remaining=units;
+      BIZ[id].products.forEach(function(p){ var use=Math.min(b.stock[p],remaining);
+        b.stock[p]-=use; remaining-=use; });
+      gross+=take; b.revenue+=take; s.stats.revenue+=take;
+      costs+=(BIZ[id].rent+BIZ[id].util)*mins;
+    });
+    costs+=s.workers.reduce(function(a,w){return a+ROLES[w.role].wage;},0)*mins;
+    gross=Math.round(gross); costs=Math.round(costs);
+    // Grok: offline net <=25% of active-play net over same period
+    var activeNetPerMin=Math.max(0,gross/Math.max(1,mins)/0.35-costs/Math.max(1,mins));
+    var netCap=Math.round(0.25*activeNetPerMin*mins);
+    if(gross-costs>netCap) gross=costs+netCap;
+    costs=Math.min(costs,gross+400); // offline can sting, never bankrupt
+    if(gross>0) ledger(s,gross,'offline-sales');
+    if(costs>0){ ledger(s,-costs,'offline-costs'); s.stats.wages+=costs; }
+    return {seconds:capped,gross:gross,costs:costs,net:gross-costs};
+  }
+
+  function claimOffline(s,seconds,nowMs){ // claim token + cooldown: no double-grant
+    var token='off-'+Math.floor((nowMs||0)/60000)+'-'+Math.floor(Math.min(seconds,7200)/60);
+    if(s.offlineClaim.token===token) return {seconds:0,gross:0,costs:0,net:0,duplicate:true};
+    if(nowMs&&s.offlineClaim.lastAt&&nowMs-s.offlineClaim.lastAt<10*60*1000)
+      return {seconds:0,gross:0,costs:0,net:0,cooldown:true};
+    var r=applyOffline(s,seconds);
+    if(r.seconds>0){ s.offlineClaim.token=token; s.offlineClaim.lastAt=nowMs||0; }
+    return r;
+  }
+  /* ---- save / migration ---- */
+  function serialize(s){
+    var copy=JSON.parse(JSON.stringify(s)); copy.events=[]; return copy;
+  }
+  function normalize(raw){
+    if(!raw||typeof raw!=='object'||raw.v!==2) return null;
+    var s=createState({mode:raw.mode,seed:raw.rngState,now:raw.createdAt});
+    try{
+      s.money=+raw.money||0; s.reputation=clamp(+raw.reputation||50,0,100);
+      s.time=+raw.time||0; s.dayT=clamp(+raw.dayT||0.35,0,1); s.nextId=+raw.nextId||1;
+      s.marquee=clamp(raw.marquee|0,0,3); s.migrated=!!raw.migrated;
+      s.player=Object.assign(s.player,raw.player||{});
+      s.warehouse.level=clamp((raw.warehouse&&raw.warehouse.level)|0||1,1,3);
+      Object.keys(PRODUCTS).forEach(function(p){
+        s.warehouse.stock[p]=Math.max(0,Math.floor((raw.warehouse&&raw.warehouse.stock&&raw.warehouse.stock[p])||0)); });
+      Object.keys(BIZ).forEach(function(id){ var rb=(raw.biz&&raw.biz[id])||{}, b=s.biz[id];
+        b.owned=!!rb.owned; b.built=!!rb.built; b.open=!!rb.open&&b.built;
+        b.level=clamp(rb.level|0||1,1,3); b.priceTier=clamp(rb.priceTier|0,0,2);
+        b.till=Math.max(0,+rb.till||0); b.revenue=+rb.revenue||0; b.expenses=+rb.expenses||0;
+        b.served=rb.served|0; b.lost=rb.lost|0;
+        Object.keys(PRODUCTS).forEach(function(p){ b.stock[p]=Math.max(0,Math.floor((rb.stock&&rb.stock[p])||0)); }); });
+      s.workers=(Array.isArray(raw.workers)?raw.workers:[]).filter(function(w){
+        return w&&ROLES[w.role]&&BIZ[w.biz]; }).slice(0,12).map(function(w){
+        return Object.assign({state:'idle',timer:0,stuckT:0,workT:0,carry:null,reserve:'',resting:false},w); });
+      s.ledger=Array.isArray(raw.ledger)?raw.ledger.slice(-240):[];
+      s.missionsClaimed=(raw.missionsClaimed&&typeof raw.missionsClaimed==='object')?raw.missionsClaimed:{};
+      Object.assign(s.stats,raw.stats||{}); Object.assign(s.settings,raw.settings||{});
+      s.offlineClaim=raw.offlineClaim||{token:'',lastAt:0}; s.emergencyAt=(raw.emergencyAt==null?-9999:raw.emergencyAt); s.createdAt=raw.createdAt||0; s.lastSeen=raw.lastSeen||0; s.offlineNote=raw.offlineNote||'';
+      return s;
+    }catch(e){ return null; }
+  }
+  function migrationStake(old){
+    if(!old||typeof old!=='object') return 0;
+    var cash=Math.max(0,+old.cash||0), earned=Math.max(0,(old.stats&&old.stats.earnedLifetime)||0);
+    var stake=1200+Math.min(3500,Math.sqrt(cash+earned)/8)+Math.min(1500,(old.shares||0)*2)+(old.tower?1800:0);
+    return Math.min(8000,Math.round(stake));
+  }
+  function migrateOld(old,now){
+    var s=createState({now:now}); var stake=migrationStake(old);
+    if(stake>0){ s.money=3200+stake; s.migrated=true;
+      ledger(s,0,'migration'); s.ledger.push({t:0,amount:stake,reason:'migration-stake',biz:''});
+      s.offlineNote='Old empire converted to a '+moneyFmt(stake)+' starting stake (capped). Old save untouched.'; }
+    return s;
+  }
+  function totalStockUnits(s){
+    var n=warehouseTotal(s)+pendingUnits(s);
+    Object.keys(BIZ).forEach(function(id){ n+=shelfTotal(s.biz[id]); });
+    if(s.player.carry) n+=s.player.carry.qty;
+    s.workers.forEach(function(w){ if(w.carry) n+=w.carry.qty; });
+    s.customers.forEach(function(c){ n+=c.basketQty; });
+    return n;
+  }
+
+  var api={MARKER:MARKER,SAVE_KEY:SAVE_KEY,BACKUP_KEY:BACKUP_KEY,OLD_SAVE_KEY:OLD_SAVE_KEY,
+    WORLD:WORLD,PRODUCTS:PRODUCTS,BIZ:BIZ,WAREHOUSE:WAREHOUSE,ROLES:ROLES,MISSIONS:MISSIONS,
+    createState:createState,buyPlot:buyPlot,buildBiz:buildBiz,upgradeBiz:upgradeBiz,
+    upgradeWarehouse:upgradeWarehouse,toggleOpen:toggleOpen,setPriceTier:setPriceTier,buyMarquee:buyMarquee,
+    placeOrder:placeOrder,takeCrate:takeCrate,stockShelf:stockShelf,returnCrate:returnCrate,
+    collectTill:collectTill,hire:hire,fire:fire,assign:assign,step:step,simulate:simulate,
+    spawnCustomer:spawnCustomer,applyOffline:applyOffline,serialize:serialize,normalize:normalize,
+    migrateOld:migrateOld,migrationStake:migrationStake,ledger:ledger,checkMissions:checkMissions,
+    nextMission:nextMission,tutorialHint:tutorialHint,shelfCap:shelfCap,shelfTotal:shelfTotal,
+    warehouseCap:warehouseCap,warehouseTotal:warehouseTotal,pendingUnits:pendingUnits,
+    unitPrice:unitPrice,priceMult:priceMult,moneyFmt:moneyFmt,totalStockUnits:totalStockUnits,
+    shelfPoint:shelfPoint,queueSpot:queueSpot,ownedCount:ownedCount,bizProfitPerMin:bizProfitPerMin,
+    checkoutSpeed:checkoutSpeed,WALLS:WALLS,workerEfficiency:workerEfficiency,effectivePriceMult:effectivePriceMult,recoverTreasury:recoverTreasury,claimOffline:claimOffline};
+  if(typeof module!=='undefined'&&module.exports) module.exports=api;
+  global.MoneyTycoonEngine=api;
+})(typeof window!=='undefined'?window:globalThis);

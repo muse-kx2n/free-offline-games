@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lanternwatch — G's Midnight Arcade</title>
+<meta name="description" content="Lanternwatch: a cinematic lighthouse-keeper adventure. Guide ships through Blackwater Reach, manage oil, heat and crew, and decode the signals that should not be there.">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+  <a class="back" href="../arcade/">‹ Arcade</a>
+  <div class="title">🗼 Lanternwatch</div>
+  <button id="muteBtn" class="iconbtn" aria-label="Mute sound">🔊</button>
+</header>
+
+<nav id="tabs" aria-label="Lanternwatch sections">
+  <button data-tab="menu" class="active">🏠 Menu</button>
+  <button data-tab="campaign">🌙 Campaign</button>
+  <button data-tab="shop">🛠️ Keeper's Stores</button>
+  <button data-tab="how">📖 How to Play</button>
+  <button data-tab="options">⚙️ Options</button>
+</nav>
+
+<main>
+  <section id="tab-menu" class="tab active">
+    <div class="hero">
+      <h1>🗼 Lanternwatch</h1>
+      <p class="tagline">Blackwater Reach. One lamp, one keeper, and ships that
+      trust your light with their lives. Guide them home — and mind what the
+      bell attracts.</p>
+      <div id="menuStats" class="stats"></div>
+    </div>
+    <div id="menuCards"></div>
+    <p class="fineprint">Keeper's Salvage is earned by playing. No real-money
+    purchases, ever. Progress saves on this device.</p>
+  </section>
+
+  <section id="tab-campaign" class="tab">
+    <div class="hero"><h1>🌙 The Twelve Nights</h1>
+      <p>A 12-night story on Blackwater Reach. Night 1 is ready for its
+      keeper; later nights are being prepared by the council of builders.</p></div>
+    <div id="nightList"></div>
+  </section>
+
+  <section id="tab-shop" class="tab">
+    <div class="hero"><h1>🛠️ Keeper's Stores</h1>
+      <p>Spend <b>Keeper's Salvage</b> earned on watch. Upgrades ease the
+      night — they never play it for you.</p>
+      <div id="shopStats" class="stats"></div></div>
+    <h2 class="subhead">Upgrades</h2><div id="upgradeList"></div>
+    <h2 class="subhead">Cosmetics</h2><div id="cosmeticList"></div>
+  </section>
+
+  <section id="tab-how" class="tab">
+    <div class="hero"><h1>📖 Keeper's Handbook</h1></div>
+    <div class="card prose">
+      <h3>🎯 The job</h3>
+      <p>Ships cross Blackwater Reach in fog and darkness. Aim the lighthouse
+      beam at each ship and <b>hold it there</b> until the ring around her
+      fills — then she has her bearing and steers for harbour. Guide enough
+      ships home before dawn to win the night.</p>
+      <h3>🔦 Beam focus — information vs energy</h3>
+      <p><b>Wide focus</b> floods the sea and reveals ships in fog, guides
+      slowly, and lets the lamp cool. <b>Narrow focus</b> guides fast but
+      demands precise aim, burns oil, and heats the lamp — overheat and the
+      beam dies until it cools. Drag on the sea to aim, use the focus slider,
+      or press <b>W/S</b>. Aim with <b>◀ ▶</b> / <b>A D</b> too.</p>
+      <h3>🎨 Lens colours are signals</h3>
+      <p><b style="color:#ffd98a">● Gold</b> — routine passage.
+      <b style="color:#5fe3c8">▲ Teal</b> — requesting guidance.
+      <b style="color:#ff7a6b">◆ Crimson</b> — distress. The beam only guides
+      when the lens matches the ship's signal. Keys <b>1 2 3</b>.</p>
+      <h3>🔔 The bell &amp; 🚤 the boat</h3>
+      <p>Ring the <b>bell</b> (B) to warn a ship off the rocks — or to drive
+      off the Dark Vessel when it is close. Never hold the beam on the Dark
+      Vessel: light draws it in. For a distress ship, mark her with the
+      crimson beam, then launch the <b>rescue boat</b> (R). Both cost
+      <b>crew</b> energy, which recovers over time.</p>
+      <h3>🛢️ Oil, heat, lens</h3>
+      <p>Oil drains while the lamp burns. Heat rises on narrow focus.
+      A <b>repair</b> action (🔧) vents heat and polishes the lens, but you
+      only carry so many per night.</p>
+      <h3>⭐ Scoring</h3>
+      <p>Safe arrivals, rescues and repelling the dark earn score. Wrecks
+      cost score, and three wrecks end the night early — but you always keep
+      some salvage. Finish with oil and crew to spare for a bonus.</p>
+    </div>
+  </section>
+
+  <section id="tab-options" class="tab">
+    <div class="hero"><h1>⚙️ Options</h1></div>
+    <div class="card" id="optionsCard"></div>
+  </section>
+
+  <!-- GAME -->
+  <section id="screen-game" class="tab">
+    <div id="gameWrap">
+      <div id="stageBox">
+        <canvas id="sea" aria-label="Sea chart of Blackwater Reach"></canvas>
+        <div id="hudTop">
+          <span id="hudNight">Night 1</span>
+          <span id="hudScore">Score 0</span>
+          <span id="hudShips">🚢 0/6</span>
+          <button id="pauseBtn" class="iconbtn" aria-label="Pause">⏸️</button>
+        </div>
+        <div id="radioBox" hidden></div>
+        <div id="teachBox" hidden></div>
+        <div id="overlay" hidden></div>
+      </div>
+      <div id="controls">
+        <div id="meters">
+          <div class="meter"><label>🛢️ Oil</label><div class="bar"><i id="mOil"></i></div></div>
+          <div class="meter"><label>🌡️ Heat</label><div class="bar heat"><i id="mHeat"></i></div></div>
+          <div class="meter"><label>🧑‍🤝‍🧑 Crew</label><div class="bar crew"><i id="mCrew"></i></div></div>
+          <div class="meter"><label>🔍 Lens</label><div class="bar lens"><i id="mLens"></i></div></div>
+        </div>
+        <div id="bearingRow">
+          <button id="aimL" class="ctl" aria-label="Aim beam left">◀</button>
+          <div id="bearingDial"><span id="bearingRead">000° N</span><small>beam bearing</small></div>
+          <button id="aimR" class="ctl" aria-label="Aim beam right">▶</button>
+        </div>
+        <div id="focusRow">
+          <span>🌫️ Wide</span>
+          <input id="focusSlider" type="range" min="0" max="100" value="35" aria-label="Beam focus">
+          <span>Narrow 🎯</span>
+        </div>
+        <div id="lensRow" role="group" aria-label="Lens colour">
+          <button data-lens="gold" class="lensbtn active">● Gold</button>
+          <button data-lens="teal" class="lensbtn">▲ Teal</button>
+          <button data-lens="crimson" class="lensbtn">◆ Crimson</button>
+        </div>
+        <div id="actionRow">
+          <button id="bellBtn" class="ctl wide">🔔 Bell</button>
+          <button id="boatBtn" class="ctl wide">🚤 Rescue</button>
+          <button id="repairBtn" class="ctl wide">🔧 Repair</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="../arcade/passport.js"></script>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body></html>

@@ -1,0 +1,12 @@
+*.apk
+.env
+.env.*
+*secret*
+*token*
+*.key
+*.pem
+node_modules/
+.wrangler/
+mail/
+functions/
+.DS_Store

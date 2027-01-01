@@ -1,0 +1,26 @@
+{
+ "assets": [],
+ "content": "route.js (5.6 km, 4 stations) + world.js (12 assignments, depot, crew, ledger) railway-world-1",
+ "engine": "canvas-2d",
+ "entry": "index.html",
+ "id": "nightline-express",
+ "modes": [
+  "depot",
+  "career-assignments",
+  "free-drive",
+  "training"
+ ],
+ "offlineReady": true,
+ "orientation": "any",
+ "protocolVersion": 1,
+ "saveKey": "nightline-save-v1",
+ "saveSchemaVersion": 2,
+ "slug": "nightline-express",
+ "supportedInputs": [
+  "touch",
+  "pointer",
+  "keyboard"
+ ],
+ "title": "Nightline Express: Railway World",
+ "version": "2.0.0"
+}

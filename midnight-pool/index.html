@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Midnight Pool Masters — G's Midnight Arcade</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+  <a class="back" href="../arcade/">‹ Arcade</a>
+  <div class="title">🎱 Midnight Pool Masters</div>
+  <div class="coins" id="coinPill">🪙 0</div>
+  <button id="muteBtn" class="iconbtn" aria-label="Mute">🔊</button>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section id="scr-home" class="scr active">
+    <div class="hero">
+      <div class="heroBalls" aria-hidden="true"><span class="hb" style="--c:#151515">8</span><span class="hb" style="--c:#f7c948">9</span><span class="hb" style="--c:#d92b2b">3</span></div>
+      <h1>Midnight Pool Masters</h1>
+      <p>Real 8-ball &amp; 9-ball rules. Twelve rivals, four venues, one legend.
+      Win coins, buy cues, climb from Smoky Joe's Bar to the Midnight Hall.</p>
+      <div id="homeStats" class="stats"></div>
+    </div>
+    <button class="bigbtn gold" data-go="club">🏛️ Enter the Club — walk the rooms</button>
+    <button class="bigbtn" data-go="league">🏆 League — Career Ladder</button>
+    <button class="bigbtn" data-go="modes">🎱 Play a Match</button>
+    <button class="bigbtn" data-go="tourney">🎖️ Tournament</button>
+    <button class="bigbtn" data-go="practice">🎯 Practice &amp; Trick Shots</button>
+    <div class="row2">
+      <button class="bigbtn alt" data-go="shop">🛒 Cue Shop</button>
+      <button class="bigbtn alt" data-go="stats">📊 Stats &amp; Medals</button>
+    </div>
+    <div class="row2">
+      <button class="bigbtn alt" data-go="help">📖 How to Play</button>
+      <button class="bigbtn alt" data-go="settings">⚙️ Settings</button>
+    </div>
+    <p class="tiny">All coins are earned in-game. No real money, ever.</p>
+  </section>
+
+
+  <!-- CLUB WORLD (pool-club-1) PHYSICS (pool-physics-2) -->
+  <section id="scr-club" class="scr">
+    <div id="clubWrap">
+      <canvas id="clubCv" width="420" height="640"></canvas>
+      <div id="clubHud">
+        <div id="clubRoom">🏛️ Smoky Joe's</div>
+        <button id="clubMenuBtn" aria-label="Club menu">☰ Menu</button>
+      </div>
+      <div id="clubHint">Talk to Smoky Joe</div>
+      <div id="clubPrompt" class="hidden"></div>
+      <div id="joyBase"><div id="joyKnob"></div></div>
+      <button id="interactBtn" class="hidden">💬 Talk</button>
+      <div id="clubDialog" class="hidden"><div id="clubCard"></div></div>
+      <div id="clubMenu" class="hidden">
+        <h3>🏛️ Midnight Pool Club</h3>
+        <button data-go="league">🏆 League ladder</button>
+        <button data-go="modes">🎱 Play a match</button>
+        <button data-go="tourney">🎖️ Tournament</button>
+        <button data-go="practice">🎯 Practice &amp; trick shots</button>
+        <button data-go="shop">🛒 Cue Shop</button>
+        <button data-go="stats">📊 Stats &amp; medals</button>
+        <button data-go="help">📖 Rules &amp; help</button>
+        <button data-go="settings">⚙️ Settings</button>
+        <button data-go="home">🏠 Home</button>
+        <button id="clubResume" class="gold">▶ Back to the floor</button>
+      </div>
+    </div>
+    <p class="tiny">🕹️ Joystick / WASD to walk · 💬 button or E to talk &amp; challenge · Rooms unlock with earned coins</p>
+  </section>
+
+  <!-- MODES -->
+  <section id="scr-modes" class="scr">
+    <h2>🎱 Play a Match</h2>
+    <div class="card">
+      <label>Game
+        <select id="modeSel">
+          <option value="8ball" selected>8-Ball — solids &amp; stripes, full rules</option>
+          <option value="9ball">9-Ball — rotation, combos win</option>
+          <option value="straight">Straight Pool — race to 30 points</option>
+        </select></label>
+      <label>Opponent
+        <select id="diffSel">
+          <option value="0">🌱 Rookie</option>
+          <option value="1" selected>🎱 Club Player</option>
+          <option value="2">🔥 Pro</option>
+          <option value="3">👑 Master</option>
+        </select></label>
+      <label>Stake (winner takes double)
+        <select id="stakeSel">
+          <option value="0">Friendly — no coins</option>
+          <option value="25">🪙 25</option>
+          <option value="100" selected>🪙 100</option>
+          <option value="300">🪙 300</option>
+        </select></label>
+      <button id="startQuick" class="bigbtn gold">▶ Rack 'em up</button>
+      <button id="start2p" class="bigbtn alt">👥 2 Players (same phone)</button>
+    </div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- LEAGUE -->
+  <section id="scr-league" class="scr">
+    <h2>🏆 The League</h2>
+    <p class="sub">Beat a rival to unlock the next. New venues are add-ons in the shop —
+    you need the room before you can challenge its players.</p>
+    <div id="leagueList"></div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- TOURNAMENT -->
+  <section id="scr-tourney" class="scr">
+    <h2>🎖️ Midnight Tournament</h2>
+    <p class="sub">8-player single elimination. Entry 🪙150 · Champion takes 🪙1,200.
+    Other tables play out while you shoot.</p>
+    <div id="bracket"></div>
+    <button id="startTourney" class="bigbtn gold">▶ Enter tournament (🪙150)</button>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- PRACTICE -->
+  <section id="scr-practice" class="scr">
+    <h2>🎯 Practice &amp; Trick Shots</h2>
+    <button id="startPractice" class="bigbtn gold">🎱 Free table practice</button>
+    <div id="trickList"></div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- SHOP -->
+  <section id="scr-shop" class="scr">
+    <h2>🛒 Cue Shop</h2>
+    <p class="sub">Earned coins only. Cue stats change real gameplay: Force = break power,
+    Aim = longer guide, Spin = more english, Time = steadier power control.</p>
+    <nav id="shopTabs">
+      <button data-shop="cue" class="active">🎱 Cues</button>
+      <button data-shop="chalk">🧱 Chalk</button>
+      <button data-shop="theme">🎨 Cloth</button>
+      <button data-shop="venue">🏛️ Venues</button>
+    </nav>
+    <div id="shopList"></div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- STATS -->
+  <section id="scr-stats" class="scr">
+    <h2>📊 Stats &amp; Medals</h2>
+    <div id="statsBox" class="card"></div>
+    <div id="medalList"></div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="scr-settings" class="scr">
+    <h2>⚙️ Settings</h2>
+    <div class="card">
+      <label>Sound <select id="setSound"><option value="1">🔊 On</option><option value="0">🔇 Off</option></select></label>
+      <label>Aim guide <select id="setAim">
+        <option value="0">Off — pure feel</option>
+        <option value="1">Short</option>
+        <option value="2" selected>Full (cue stats extend it)</option></select></label>
+      <label>AI difficulty <select id="setDiff">
+        <option value="0">🌱 Forgiving</option>
+        <option value="1" selected>🎱 Fair</option>
+        <option value="2">🔥 Ruthless</option></select></label>
+      <button id="resetSave" class="bigbtn danger">🗑️ Reset all progress</button>
+    </div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- HELP -->
+  <section id="scr-help" class="scr">
+    <h2>📖 How to Play</h2>
+    <div class="card rules">
+      <h3>Controls</h3>
+      <p>👆 <b>Drag on the table</b> to aim around the cue ball. ◀ ▶ nudge fine aim.
+      <b>Pull the power bar down and release</b> to shoot (or set power, tap SHOOT).
+      Tap the <b>spin ball</b> to set english: top = follow, bottom = draw, sides = throw off cushions.
+      Ball in hand? Drag the cue ball anywhere legal.</p>
+      <h3>8-Ball (real rules)</h3>
+      <p>Table is <b>open</b> after the break — groups (solids/stripes) are set by the first
+      ball pocketed after the break shot. Pocket your group, then the 8.
+      Fouls give <b>ball in hand</b>: scratch, hitting the wrong ball first, hitting nothing,
+      or no rail after contact (a pocket counts as a rail). Pocket the 8 early, or scratch
+      while pocketing it, and you <b>lose the rack</b>. 8 on the break is an instant win —
+      unless you scratch with it.</p>
+      <h3>9-Ball</h3>
+      <p>Always hit the <b>lowest numbered ball first</b>. Pocket anything legally and shoot
+      again. Pocket the 9 legally — combo, carom or golden break — and you win.
+      Foul = ball in hand; a 9 pocketed on a foul is re-spotted. <b>Three consecutive fouls lose the rack</b> (WPA) — you'll be warned after the second. This rule is 9-ball only, never 8-ball.</p>
+      <h3>Straight Pool</h3>
+      <p>Any ball, 1 point each, race to 30. Foul costs a point. The rack re-forms
+      when one ball remains.</p>
+      <h3>Shop &amp; league</h3>
+      <p>Stakes are winner-takes-double. Better cues lengthen your aim guide, add spin and
+      break force. Venues unlock tougher rivals and richer stakes.</p>
+    </div>
+    <button class="bigbtn alt" data-go="home">‹ Back</button>
+  </section>
+
+  <!-- GAME -->
+  <section id="scr-game" class="scr">
+    <div id="scoreBar"></div>
+    <div id="tableWrap">
+      <canvas id="cv" width="420" height="800"></canvas>
+      <div id="powerWrap"><div id="powerFill"></div><div id="powerLabel">POWER<br>pull ↓</div></div>
+    </div>
+    <div id="msgBar">Rack 'em up!</div>
+    <div id="controls">
+      <button id="fineL" class="ctl" aria-label="Fine aim left">◀</button>
+      <div id="spinPad" title="Spin / english"><div id="spinDot"></div><span>SPIN</span></div>
+      <button id="fineR" class="ctl" aria-label="Fine aim right">▶</button>
+      <button id="shootBtn" class="ctl shoot">🎱 SHOOT</button>
+      <button id="menuBtn" class="ctl">☰</button>
+    </div>
+    <div id="gameMenu" class="hidden">
+      <button id="resumeBtn">▶ Resume</button>
+      <button id="rerackBtn">🔄 Re-rack</button>
+      <button id="forfeitBtn">🏳️ Forfeit</button>
+      <button id="quitBtn">✕ Quit to menu</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="hidden"></div>
+<div id="resultModal" class="hidden"><div id="resultCard"></div></div>
+
+<script src="../arcade/passport.js"></script>
+<script src="data.js"></script>
+<script src="world.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body></html>

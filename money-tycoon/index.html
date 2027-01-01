@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Money Tycoon: Commercial Empire — Midnight Arcade</title>
+<meta name="description" content="Commercial Empire district: buy plots, build grocery/café/workshop, order supplies by truck, stock shelves, hire staff, serve real customers. commercial-empire-1">
+<meta name="theme-color" content="#10131f">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill" id="coins">💰 $3,200</div>
+    <div class="pill" id="rep">⭐ 50</div>
+    <div class="pill" id="carry">🎒 empty</div>
+    <button class="iconbtn" id="btnPause" aria-label="Pause">⏸️</button>
+    <button class="iconbtn" id="btnMute" aria-label="Sound">🔊</button>
+  </div>
+  <div id="mission"></div>
+  <div id="hint" class="hidden"></div>
+  <div id="toast"></div>
+  <canvas id="minimap" width="126" height="79"></canvas>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <button id="btnAct">✋<span>ACT</span></button>
+  <div id="dock">
+    <button data-panel="build">🏗️<span>Build</span></button>
+    <button data-panel="order">🚚<span>Supplies</span></button>
+    <button data-panel="crew">👥<span>Crew</span></button>
+    <button data-panel="missions">🏆<span>Missions</span></button>
+    <button data-panel="ledger">🧾<span>Ledger</span></button>
+    <button data-panel="more">⚙️<span>More</span></button>
+  </div>
+</div>
+<div id="menu">
+  <div class="card">
+    <div class="logo">🏙️💰</div>
+    <h1>MONEY TYCOON</h1>
+    <p class="sub">COMMERCIAL EMPIRE</p>
+    <p class="tag">Walk the district. Buy plots. Build a grocery, café &amp; workshop.<br>
+    Trucks deliver, staff stock shelves, customers queue and pay.<br>
+    <b>Collect. Reinvest. Get bigger.</b></p>
+    <button class="big" id="btnPlay">▶ &nbsp;ENTER THE DISTRICT</button>
+    <button class="ghost" id="btnSandbox">🧪 Sandbox district ($20,000, all plots)</button>
+    <button class="ghost" id="btnHow">📖 How to play</button>
+    <button class="ghost danger" id="btnReset">🗑️ Reset district</button>
+    <p class="fine">Midnight Arcade · earned money only · no real-money purchases · saves on this device</p>
+  </div>
+</div>
+<div id="sheet" class="hidden">
+  <div class="sheetCard">
+    <div class="sheetHead"><h2 id="sheetTitle">Panel</h2><button id="sheetClose" aria-label="Close">✕</button></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+<div id="pause" class="hidden">
+  <div class="card small">
+    <h2>⏸️ Paused</h2>
+    <button class="big" id="btnResume">▶ Resume</button>
+    <button class="ghost" id="btnSaveQuit">💾 Save &amp; menu</button>
+  </div>
+</div>
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

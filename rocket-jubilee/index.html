@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070b24">
+<title>Rocket Jubilee — Happy New Year 2027!</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #070b24;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  #game { display: block; width: 100%; height: 100%; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Rocket Jubilee game. Tap or press Space to launch the rocket through the golden rings."></canvas>
+<script>
+'use strict';
+/* ============================================================
+   Rocket Jubilee — a New-Year fireworks launcher
+   Designed by Muse + ChatGPT for G, New Year 2027.
+   One tap: the launch angle sweeps back and forth; tap when the
+   dotted guide arc threads the golden rings. Gravity does the rest.
+   Plain HTML/CSS/JS canvas. No external assets. Works offline.
+   ============================================================ */
+
+// ---------- Physics constants (spec; units: fractions of canvas height H) ----------
+const LAUNCH_SPEED = 1.85;        // H per second
+const GRAVITY      = 3.2;         // H per second^2
+const START_Y      = 0.86;        // rocket start y (x = W/2)
+const ROOFTOP_Y    = 0.91;        // rooftop line
+const ROCKET_LEN   = 0.045;       // H
+const ROCKET_WID   = 0.014;       // H
+const ROCKET_RADIUS= 0.012;       // H, collision radius
+const MAX_DT       = 1 / 30;      // frame dt cap (seconds)
+
+// Ring flight times (seconds after launch) by ring count. Rings sit exactly
+// on the reference trajectory flown at targetAngle, so a launch at exactly
+// targetAngle threads every ring centre.
+const RING_TIMES = {
+  1: [0.17],
+  2: [0.12, 0.22],
+  3: [0.09, 0.155, 0.22],
+  4: [0.07, 0.12, 0.17, 0.22],
+  5: [0.055, 0.096, 0.138, 0.179, 0.22]
+};
+
+// Round table 1-10 (agreed Muse + ChatGPT spec): rings, aim range
+// (deg from vertical), sweep (deg/s), ring radius (H), and from round 5
+// a drift of the whole target angle (deg) at the given frequency (Hz).
+const ROUNDS = [
+  { rings: 1, aim: 16,   sweep: 42, radius: 0.052,  driftAmp: 0,   driftHz: 0    },
+  { rings: 2, aim: 17,   sweep: 45, radius: 0.049,  driftAmp: 0,   driftHz: 0    },
+  { rings: 3, aim: 18,   sweep: 48, radius: 0.047,  driftAmp: 0,   driftHz: 0    },
+  { rings: 3, aim: 18.5, sweep: 52, radius: 0.045,  driftAmp: 0,   driftHz: 0    },
+  { rings: 3, aim: 19,   sweep: 56, radius: 0.043,  driftAmp: 0.8, driftHz: 0.20 },
+  { rings: 4, aim: 19.5, sweep: 60, radius: 0.041,  driftAmp: 1.0, driftHz: 0.20 },
+  { rings: 4, aim: 20,   sweep: 64, radius: 0.0395, driftAmp: 1.2, driftHz: 0.22 },
+  { rings: 5, aim: 20.5, sweep: 68, radius: 0.038,  driftAmp: 1.5, driftHz: 0.22 },
+  { rings: 5, aim: 21,   sweep: 72, radius: 0.0365, driftAmp: 1.8, driftHz: 0.24 },
+  { rings: 5, aim: 21.5, sweep: 76, radius: 0.035,  driftAmp: 2.0, driftHz: 0.24 }
+];
+
+function roundConfig(round) {
+  if (round <= 10) return ROUNDS[round - 1];
+  // Endless (round 11+): 5 rings, aim up to ±24 (width-limited),
+  // sweep +2/round capped at 88, radius floor 0.032H, drift grows to cap.
+  const extra = round - 10;
+  return {
+    rings: 5,
+    aim: 24,
+    sweep: Math.min(88, 76 + 2 * extra),
+    radius: Math.max(0.032, 0.035 - 0.0005 * extra),
+    driftAmp: Math.min(2.5, 2.0 + 0.1 * extra),
+    driftHz: 0.24
+  };
+}
+
+// Width-limited angle (degrees): the largest launch angle whose last ring
+// (t = 0.22s, the furthest sideways) still fits on screen with its radius
+// plus a small margin. Keeps rings visible at narrow phone widths.
+function widthLimitAngle(W, H, ringRadiusH) {
+  const tLast = 0.22;
+  const room = W / 2 - ringRadiusH * H - 0.01 * H;      // px from centre
+  const reach = LAUNCH_SPEED * H * tLast;                // px at sin = 1
+  const s = Math.max(0, Math.min(1, room / reach));
+  return Math.asin(s) * 180 / Math.PI;
+}
+
+// Point on a launch trajectory at angleDeg (from vertical, + = right), t seconds in.
+function trajectoryPoint(W, H, angleDeg, t) {
+  const a = angleDeg * Math.PI / 180;
+  return {
+    x: W / 2 + LAUNCH_SPEED * H * Math.sin(a) * t,
+    y: START_Y * H - LAUNCH_SPEED * H * Math.cos(a) * t + 0.5 * GRAVITY * H * t * t
+  };
+}
+
+// ---------- Canvas ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0;
+
+let stars = [];
+let buildings = [];
+function seededRand(seed) { // deterministic scenery
+  let s = seed >>> 0;
+  return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+function buildScenery() {
+  const rnd = seededRand(20270101);
+  stars = [];
+  for (let i = 0; i < 130; i++) {
+    stars.push({ x: rnd(), y: rnd() * 0.82, r: 0.6 + rnd() * 1.5, tw: rnd() * Math.PI * 2 });
+  }
+  buildings = [];
+  let x = -0.02;
+  while (x < 1.02) {
+    const bw = 0.07 + rnd() * 0.09;
+    const bh = 0.05 + rnd() * 0.10; // height above rooftop line, fraction of H
+    const cols = Math.max(2, Math.floor(bw * 46));
+    const rows = Math.max(2, Math.floor(bh * 60));
+    const windows = [];
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      windows.push({ c, r, lit: rnd() < 0.42, warm: rnd() });
+    }
+    buildings.push({ x, w: bw, h: bh, cols, rows, windows });
+    x += bw + 0.008;
+  }
+}
+
+// ---------- Game state ----------
+let state = 'ready'; // ready | flight | clear | gameOver | finale
+let round = 1, score = 0, streak = 0, best = 0;
+let cfg = roundConfig(1);
+let targetAngle = 0, baseTargetAngle = 0, aimAngle = 0, aimDir = 1, aimLimit = 16;
+let rings = [];           // {x, y, baseX, radius, hit, flash}
+let rocket = null;        // {x, y, vx, vy, angle}
+let trail = [];
+let particles = [];
+let floaters = [];        // floating score messages
+let driftPhase = 0, driftOffset = 0, driftFrozen = false;
+let stateTimer = 0, shake = 0, burstDone = false, finaleLit = 0;
+let muted = false;
+let elapsed = 0;
+
+try { best = parseInt(localStorage.getItem('rocketJubileeBest') || '0', 10) || 0; } catch (e) { best = 0; }
+function saveBest() {
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('rocketJubileeBest', String(best)); } catch (e) { /* file:// or blocked */ }
+  }
+}
+function multiplier() { return 1 + 0.10 * Math.min(streak, 5); }
+
+function setupRound() {
+  cfg = roundConfig(round);
+  aimLimit = Math.min(cfg.aim, widthLimitAngle(W, H, cfg.radius));
+  // Target angle: random side, magnitude 35%-65% of the width-limited aim
+  // range, so rings are always offset from centre but comfortably on screen.
+  const side = Math.random() < 0.5 ? -1 : 1;
+  baseTargetAngle = side * aimLimit * (0.35 + Math.random() * 0.30);
+  targetAngle = baseTargetAngle;
+  aimAngle = -aimLimit; aimDir = 1;
+  driftPhase = Math.random() * Math.PI * 2;
+  driftOffset = 0; driftFrozen = false;
+  rings = RING_TIMES[cfg.rings].map(function (t) {
+    const p = trajectoryPoint(W, H, targetAngle, t);
+    return { x: p.x, y: p.y, baseX: p.x, t: t, radius: cfg.radius * H, hit: false, flash: 0 };
+  });
+  rocket = { x: W / 2, y: START_Y * H, vx: 0, vy: 0, angle: 0 };
+  trail = []; burstDone = false; stateTimer = 0;
+  if (round === 10) finaleLit = 0;
+  state = 'ready';
+}
+
+function launch() {
+  const a = aimAngle * Math.PI / 180;
+  rocket.vx = LAUNCH_SPEED * H * Math.sin(a);
+  rocket.vy = -LAUNCH_SPEED * H * Math.cos(a);
+  driftFrozen = true; // ring drift pattern freezes the instant you launch
+  state = 'flight'; stateTimer = 0;
+  playLaunch();
+  spawnParticles(rocket.x, rocket.y + 0.02 * H, 14, ['#ffd76a', '#ff9d5c', '#fff3c4'], 0.16 * H, 0.45);
+}
+
+// ---------- Audio (WebAudio, created only after first interaction) ----------
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function tone(freqFrom, freqTo, dur, type, vol, delay) {
+  if (!audioCtx || muted) return;
+  const t0 = audioCtx.currentTime + (delay || 0);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freqFrom, t0);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqTo), t0 + dur);
+  gain.gain.setValueAtTime(vol || 0.12, t0);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.02);
+}
+function playLaunch() { tone(220, 880, 0.35, 'sawtooth', 0.05); tone(440, 1320, 0.3, 'sine', 0.08); }
+function playHit(i) { const base = 660 * Math.pow(1.122, i); tone(base, base * 1.5, 0.18, 'sine', 0.14); }
+function playMiss() { tone(320, 90, 0.45, 'triangle', 0.14); }
+function playClear() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, f, 0.22, 'sine', 0.13, i * 0.09); }); }
+function playFinale() {
+  [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach(function (f, i) {
+    tone(f, f, 0.35, 'sine', 0.14, i * 0.14);
+  });
+}
+
+// ---------- Particles / floaters ----------
+const FIREWORK_COLOURS = ['#ffd76a', '#ff6b9d', '#6be3ff', '#b6ff6b', '#c49dff', '#ff9d5c'];
+function spawnParticles(x, y, n, colours, speed, life) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = speed * (0.35 + Math.random() * 0.85);
+    particles.push({
+      x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      life: life * (0.7 + Math.random() * 0.6), maxLife: life,
+      colour: colours[(Math.random() * colours.length) | 0],
+      r: 1.5 + Math.random() * 2.4
+    });
+  }
+}
+function firework(x, y, big) {
+  const colour = FIREWORK_COLOURS[(Math.random() * FIREWORK_COLOURS.length) | 0];
+  spawnParticles(x, y, big ? 90 : 46, [colour, '#ffffff', '#ffd76a'],
+                 (big ? 0.42 : 0.30) * H, big ? 1.25 : 0.95);
+}
+function addFloater(x, y, text, colour, size) {
+  floaters.push({ x, y, text, colour: colour || '#ffd76a', size: size || 0.026, life: 0.95 });
+}
+
+// ---------- Core update ----------
+function segmentPointDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = x1 + t * dx, cy = y1 + t * dy;
+  return Math.hypot(px - cx, py - cy);
+}
+
+function endGameOver(reason) {
+  state = 'gameOver'; stateTimer = 0; streak = 0; saveBest();
+  shake = Math.max(shake, 0.008 * H);
+  playMiss();
+  // Visible fizzle/burst where the rocket died.
+  spawnParticles(rocket.x, Math.min(rocket.y, ROOFTOP_Y * H), 34,
+                 ['#ff9d5c', '#ffd76a', '#9aa3c7'], 0.22 * H, 0.8);
+  addFloater(W / 2, 0.38 * H, reason, '#ff8fa3', 0.034);
+}
+
+function onAllRingsHit() {
+  const bonus = Math.round(50 * round * multiplier());
+  score += bonus; saveBest();
+  addFloater(W / 2, 0.30 * H, 'Round clear! +' + bonus, '#b6ff6b', 0.032);
+  streak += 1;
+  state = 'clear'; stateTimer = 0; burstDone = false;
+  playClear();
+}
+
+function updateFlight(dt) {
+  const prevX = rocket.x, prevY = rocket.y;
+  rocket.vy += GRAVITY * H * dt;
+  rocket.x += rocket.vx * dt;
+  rocket.y += rocket.vy * dt;
+  rocket.angle = Math.atan2(rocket.vx, -rocket.vy);
+  trail.push({ x: rocket.x, y: rocket.y });
+  if (trail.length > 14) trail.shift();
+
+  if (state !== 'flight') return; // clear/finale: rocket just coasts
+
+  // Collision first: segment from previous to current position vs each ring.
+  for (let i = 0; i < rings.length; i++) {
+    const ring = rings[i];
+    if (ring.hit) continue;
+    const hitRadius = ring.radius - ROCKET_RADIUS * H;
+    if (segmentPointDistance(ring.x, ring.y, prevX, prevY, rocket.x, rocket.y) <= hitRadius) {
+      ring.hit = true; ring.flash = 1;
+      const pts = Math.round((100 + 25 * i) * multiplier());
+      score += pts; saveBest();
+      addFloater(ring.x, ring.y - ring.radius - 0.012 * H, '+' + pts);
+      spawnParticles(ring.x, ring.y, 11, ['#ffd76a', '#fff3c4', '#ff9d5c'], 0.20 * H, 0.3);
+      shake = Math.max(shake, 0.0025 * H);
+      playHit(i);
+      if (round === 10) finaleLit = rings.filter(function (r) { return r.hit; }).length / rings.length;
+      if (rings.every(function (r) { return r.hit; })) { onAllRingsHit(); return; }
+    }
+  }
+  // Miss: crossed an unhit ring's centreline travelling upward.
+  for (const ring of rings) {
+    if (!ring.hit && prevY > ring.y && rocket.y <= ring.y && rocket.vy < 0) {
+      endGameOver('Missed a ring!'); return;
+    }
+  }
+  if (rocket.y >= ROOFTOP_Y * H && rocket.vy > 0) { endGameOver('Back to the rooftop!'); return; }
+  if (rocket.x < -0.03 * H || rocket.x > W + 0.03 * H) { endGameOver('Off into the night!'); return; }
+  if (rocket.y < -0.04 * H) { endGameOver('Lost in space!'); return; }
+}
+
+function update(dt) {
+  elapsed += dt;
+  stateTimer += dt;
+  shake = Math.max(0, shake - dt * 0.05 * H);
+
+  // Particles & floaters always animate.
+  for (const p of particles) {
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += 0.55 * H * dt; p.vx *= (1 - 1.6 * dt);
+  }
+  particles = particles.filter(function (p) { return p.life > 0; });
+  for (const f of floaters) { f.life -= dt; f.y -= 0.045 * H * dt; }
+  floaters = floaters.filter(function (f) { return f.life > 0; });
+  for (const ring of rings) ring.flash = Math.max(0, ring.flash - dt * 3);
+
+  if (state === 'ready') {
+    // Triangular aim sweep between -aimLimit and +aimLimit.
+    aimAngle += aimDir * cfg.sweep * dt;
+    if (aimAngle > aimLimit) { aimAngle = aimLimit - (aimAngle - aimLimit); aimDir = -1; }
+    if (aimAngle < -aimLimit) { aimAngle = -aimLimit - (aimAngle + aimLimit); aimDir = 1; }
+    rocket.angle = aimAngle * Math.PI / 180;
+    if (cfg.driftAmp > 0 && !driftFrozen) {
+      // Drift animates the ideal angle itself; rings and the target tick
+      // are recalculated from it, and the pattern freezes on launch.
+      driftPhase += dt * cfg.driftHz * Math.PI * 2;
+      targetAngle = baseTargetAngle + Math.sin(driftPhase) * cfg.driftAmp;
+      for (const ring of rings) {
+        const p = trajectoryPoint(W, H, targetAngle, ring.t);
+        ring.x = p.x; ring.baseX = p.x; ring.y = p.y;
+      }
+    }
+  } else if (state === 'flight') {
+    updateFlight(dt);
+  } else if (state === 'clear') {
+    updateFlight(dt); // rocket keeps climbing after the last ring
+    if (!burstDone && (rocket.vy > -0.25 * H || stateTimer > 0.38 || rocket.y < 0.16 * H)) {
+      burstDone = true;
+      firework(Math.max(0.08 * W, Math.min(0.92 * W, rocket.x)),
+               Math.max(0.10 * H, Math.min(0.45 * H, rocket.y)), round >= 8);
+      rocket.vy = 0; rocket.vx = 0; // rocket becomes the firework
+    }
+    if (stateTimer > 0.9) {
+      if (round === 10) {
+        state = 'finale'; stateTimer = 0; finaleLit = 1;
+        playFinale();
+        for (let i = 0; i < 4; i++) {
+          firework(W * (0.18 + 0.21 * i), H * (0.16 + 0.10 * (i % 2)), true);
+        }
+      } else {
+        round += 1; setupRound();
+      }
+    }
+  } else if (state === 'finale') {
+    if (Math.random() < dt * 2.6) {
+      firework(W * (0.1 + Math.random() * 0.8), H * (0.10 + Math.random() * 0.32), Math.random() < 0.4);
+    }
+  }
+}
+
+// ---------- Drawing ----------
+function drawSky() {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#05081f');
+  grad.addColorStop(0.55, '#101740');
+  grad.addColorStop(0.85, '#2a1e52');
+  grad.addColorStop(1, '#3b2560');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  for (const s of stars) {
+    const a = 0.45 + 0.55 * Math.abs(Math.sin(elapsed * 1.4 + s.tw));
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#e8ecff';
+    ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Moon
+  ctx.fillStyle = '#f6efcf';
+  ctx.beginPath(); ctx.arc(W * 0.86, H * 0.09, 0.026 * H, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#0a1030';
+  ctx.beginPath(); ctx.arc(W * 0.86 + 0.012 * H, H * 0.082, 0.022 * H, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawCity() {
+  const roofY = ROOFTOP_Y * H;
+  for (const b of buildings) {
+    const bx = b.x * W, bw = b.w * W, bh = b.h * H;
+    ctx.fillStyle = '#0b0f2b';
+    ctx.fillRect(bx, roofY - bh, bw, bh + H * 0.09);
+    const cellW = bw / b.cols, cellH = bh / b.rows;
+    for (const win of b.windows) {
+      // Finale: windows light up across the skyline as rings are hit.
+      const lit = win.lit || (finaleLit > 0 && win.warm < finaleLit);
+      ctx.fillStyle = lit ? (win.warm < 0.5 ? '#ffd76a' : '#ffb35c') : '#1a2150';
+      ctx.globalAlpha = lit ? 0.95 : 0.8;
+      ctx.fillRect(bx + win.c * cellW + cellW * 0.25, roofY - bh + win.r * cellH + cellH * 0.25,
+                   cellW * 0.5, cellH * 0.5);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Rooftop line + launch pad
+  ctx.fillStyle = '#141a42';
+  ctx.fillRect(0, roofY, W, H - roofY);
+  ctx.fillStyle = '#ffd76a';
+  ctx.fillRect(0, roofY, W, 2);
+  ctx.fillStyle = '#232b63';
+  const padW = 0.16 * H;
+  ctx.fillRect(W / 2 - padW / 2, roofY - 0.008 * H, padW, 0.008 * H);
+}
+
+function drawGuide() {
+  if (state !== 'ready') return;
+  // Dotted predicted arc for the current aim angle.
+  ctx.fillStyle = 'rgba(255,243,196,0.85)';
+  for (let t = 0.03; t <= 0.34; t += 0.022) {
+    const p = trajectoryPoint(W, H, aimAngle, t);
+    if (p.y > ROOFTOP_Y * H) break;
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.6, 0.0035 * H), 0, Math.PI * 2); ctx.fill();
+  }
+  // Target marker: a small star where the reference arc peaks through the
+  // final ring, plus a tick on the aim gauge (drawn in HUD).
+  const last = rings[rings.length - 1];
+  if (last) {
+    ctx.save();
+    ctx.translate(last.x, last.y - last.radius - 0.028 * H);
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = (i % 2 === 0 ? 0.011 : 0.0045) * H;
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawRings() {
+  for (const ring of rings) {
+    const glow = ring.hit ? 0.25 : 0.75 + 0.25 * Math.sin(elapsed * 4);
+    ctx.save();
+    ctx.shadowColor = ring.hit ? '#b6ff6b' : '#ffd76a';
+    ctx.shadowBlur = (ring.hit ? 6 : 16) * glow + ring.flash * 26;
+    ctx.strokeStyle = ring.hit ? '#8fe388' : '#ffd76a';
+    ctx.lineWidth = Math.max(3, 0.007 * H) + ring.flash * 0.006 * H;
+    ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = ring.hit ? 'rgba(182,255,107,0.5)' : 'rgba(255,157,92,0.65)';
+    ctx.lineWidth = Math.max(1.5, 0.003 * H);
+    ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.radius * 0.82, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawRocket() {
+  if (state === 'finale' || (state === 'clear' && burstDone) || state === 'gameOver') return;
+  // Gold trail
+  for (let i = 0; i < trail.length; i++) {
+    const t = trail[i], f = i / trail.length;
+    ctx.globalAlpha = f * 0.55;
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath(); ctx.arc(t.x, t.y, (0.002 + 0.006 * f) * H, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.save();
+  ctx.translate(rocket.x, rocket.y);
+  ctx.rotate(rocket.angle);
+  const L = ROCKET_LEN * H, Wd = ROCKET_WID * H;
+  // Flame (in flight, or flickering on the pad)
+  const flame = (state === 'flight' || state === 'clear')
+    ? L * (0.55 + 0.3 * Math.random()) : L * 0.22;
+  const fg = ctx.createLinearGradient(0, L / 2, 0, L / 2 + flame);
+  fg.addColorStop(0, '#fff3c4'); fg.addColorStop(0.5, '#ff9d5c'); fg.addColorStop(1, 'rgba(255,80,80,0)');
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.moveTo(-Wd * 0.38, L / 2); ctx.lineTo(Wd * 0.38, L / 2); ctx.lineTo(0, L / 2 + flame);
+  ctx.closePath(); ctx.fill();
+  // Fins
+  ctx.fillStyle = '#ff6b9d';
+  ctx.beginPath();
+  ctx.moveTo(-Wd / 2, L * 0.18); ctx.lineTo(-Wd * 1.15, L / 2); ctx.lineTo(-Wd / 2, L / 2);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(Wd / 2, L * 0.18); ctx.lineTo(Wd * 1.15, L / 2); ctx.lineTo(Wd / 2, L / 2);
+  ctx.closePath(); ctx.fill();
+  // Body
+  ctx.fillStyle = '#f4f6ff';
+  ctx.beginPath();
+  ctx.moveTo(0, -L / 2);
+  ctx.quadraticCurveTo(Wd / 2, -L * 0.18, Wd / 2, L / 2);
+  ctx.lineTo(-Wd / 2, L / 2);
+  ctx.quadraticCurveTo(-Wd / 2, -L * 0.18, 0, -L / 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff5252';
+  ctx.beginPath();
+  ctx.moveTo(0, -L / 2);
+  ctx.quadraticCurveTo(Wd * 0.42, -L * 0.30, Wd / 2, -L * 0.16);
+  ctx.lineTo(-Wd / 2, -L * 0.16);
+  ctx.quadraticCurveTo(-Wd * 0.42, -L * 0.30, 0, -L / 2);
+  ctx.fill();
+  // Window
+  ctx.fillStyle = '#6be3ff';
+  ctx.beginPath(); ctx.arc(0, L * 0.05, Wd * 0.26, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.colour;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function text(str, x, y, size, colour, align, weight) {
+  ctx.fillStyle = colour;
+  ctx.font = (weight || '700') + ' ' + Math.round(size) + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  ctx.textAlign = align || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, x, y);
+}
+
+function drawHUD() {
+  const pad = Math.max(12, 0.03 * W);
+  text('🚀 Rocket Jubilee', pad, 0.032 * H, Math.min(0.026 * H, 0.052 * W), '#fff3c4', 'left', '800');
+  text('Score ' + score, pad, 0.066 * H, 0.024 * H, '#ffffff', 'left');
+  text('Best ' + best, pad, 0.096 * H, 0.019 * H, '#aab4e8', 'left', '600');
+  const roundLabel = round > 10 ? 'Endless · Round ' + round : 'Round ' + round + ' / 10';
+  text(roundLabel, W - pad - 0.055 * H, 0.032 * H, 0.022 * H, '#ffffff', 'right');
+  if (streak > 0) {
+    text('🔥 Streak ' + streak + '  ×' + multiplier().toFixed(1),
+         W - pad - 0.055 * H, 0.066 * H, 0.020 * H, '#ffd76a', 'right');
+  }
+  // Mute toggle (top-right corner)
+  text(muted ? '🔇' : '🔊', W - pad, 0.040 * H, 0.030 * H, '#ffffff', 'right');
+
+  if (state === 'ready') {
+    // Aim gauge along the bottom with a target tick.
+    const gy = 0.965 * H, gw = Math.min(W * 0.72, 0.52 * H);
+    const gx = W / 2 - gw / 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.stroke();
+    const targetX = W / 2 + (aimLimit ? (targetAngle / aimLimit) * gw / 2 : 0);
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(targetX - 2, gy - 0.014 * H, 4, 0.028 * H);
+    const aimX = W / 2 + (aimLimit ? (aimAngle / aimLimit) * gw / 2 : 0);
+    ctx.fillStyle = '#6be3ff';
+    ctx.beginPath(); ctx.arc(aimX, gy, 0.010 * H, 0, Math.PI * 2); ctx.fill();
+    if (round === 1 && score === 0) {
+      const pulse = 1 + 0.08 * Math.sin(elapsed * 5);
+      text('Tap to launch!', W / 2, 0.76 * H, 0.036 * H * pulse, '#ffffff', 'center', '800');
+      text('Tap when the dotted arc threads the rings', W / 2, 0.805 * H, 0.020 * H, '#cfd6ff', 'center', '600');
+    } else {
+      text('Tap to launch!', W / 2, 0.78 * H, 0.026 * H, 'rgba(255,255,255,0.9)', 'center', '800');
+    }
+  }
+}
+
+function drawOverlays() {
+  if (state === 'gameOver') {
+    ctx.fillStyle = 'rgba(5,8,31,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    text('🎇 Game Over', W / 2, 0.46 * H, 0.045 * H, '#fff3c4', 'center', '800');
+    text('Score ' + score + '   ·   Best ' + best, W / 2, 0.53 * H, 0.026 * H, '#ffffff');
+    text('You reached round ' + round, W / 2, 0.575 * H, 0.022 * H, '#cfd6ff', 'center', '600');
+    if (stateTimer > 0.8) {
+      const pulse = 1 + 0.06 * Math.sin(elapsed * 5);
+      text('Tap to try again', W / 2, 0.66 * H, 0.030 * H * pulse, '#ffd76a', 'center', '800');
+    }
+  } else if (state === 'finale') {
+    text('🎆 HAPPY NEW YEAR 2027! 🎆', W / 2, 0.30 * H,
+         Math.min(0.042 * H, 0.085 * W), '#ffd76a', 'center', '800');
+    text('YOU LIT UP THE SKY!', W / 2, 0.365 * H, 0.030 * H, '#ffffff', 'center', '800');
+    text('Score ' + score + '   ·   Best ' + best, W / 2, 0.42 * H, 0.024 * H, '#cfd6ff');
+    if (stateTimer > 0.8) {
+      const pulse = 1 + 0.06 * Math.sin(elapsed * 5);
+      text('Tap for endless rounds →', W / 2, 0.50 * H, 0.026 * H * pulse, '#b6ff6b', 'center', '800');
+    }
+  }
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.min(1, f.life / 0.5);
+    text(f.text, f.x, f.y, f.size * H, f.colour, 'center', '800');
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  ctx.save();
+  if (shake > 0.2) {
+    ctx.translate((Math.random() - 0.5) * 2 * shake, (Math.random() - 0.5) * 2 * shake);
+  }
+  drawSky();
+  drawGuide();
+  drawRings();
+  drawCity();
+  drawRocket();
+  drawParticles();
+  ctx.restore();
+  drawHUD();
+  drawOverlays();
+}
+
+// ---------- Input ----------
+function onTap(x, y) {
+  ensureAudio();
+  // Mute toggle hit area (top-right).
+  if (x > W - 0.09 * H && y < 0.09 * H) { muted = !muted; return; }
+  if (state === 'ready') launch();
+  else if (state === 'gameOver' && stateTimer > 0.8) {
+    round = 1; score = 0; streak = 0; finaleLit = 0; setupRound();
+  } else if (state === 'finale' && stateTimer > 0.8) {
+    round = 11; setupRound();
+  }
+}
+canvas.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  onTap(e.clientX, e.clientY);
+}, { passive: false });
+canvas.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+window.addEventListener('keydown', function (e) {
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (!e.repeat) onTap(W / 2, H / 2);
+  } else if (e.code === 'KeyM') {
+    ensureAudio(); muted = !muted;
+  }
+});
+
+// ---------- Resize (scale live entities so a rotate/resize mid-flight is safe) ----------
+function resize() {
+  const oldW = W, oldH = H;
+  W = window.innerWidth; H = window.innerHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  buildScenery();
+  if (!oldW || !oldH) { setupRound(); return; }
+  const sx = W / oldW, sy = H / oldH;
+  for (const ring of rings) {
+    ring.x *= sx; ring.baseX *= sx; ring.y *= sy; ring.radius *= sy;
+  }
+  if (rocket) { rocket.x *= sx; rocket.y *= sy; rocket.vx *= sx; rocket.vy *= sy; }
+  trail.forEach(function (t) { t.x *= sx; t.y *= sy; });
+  aimLimit = Math.min(cfg.aim, widthLimitAngle(W, H, cfg.radius));
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 60); });
+
+// ---------- Main loop ----------
+let lastTime = performance.now();
+function frame(now) {
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (dt > MAX_DT) dt = MAX_DT;
+  if (dt < 0) dt = 0;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Midnight Chess — G's Midnight Arcade</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+  <a class="back" href="../arcade/">‹ Arcade</a>
+  <div class="title">♞ Midnight Chess</div>
+  <button id="muteBtn" class="iconbtn" aria-label="Mute">🔊</button>
+</header>
+
+<nav id="tabs">
+  <button data-tab="academy" class="active">🏛️ Academy</button>
+  <button data-tab="menu">🏠 Menu</button>
+  <button data-tab="campaign">🏆 Circuit</button>
+  <button data-tab="training">🎓 Train</button>
+  <button data-tab="puzzles">🧩 Puzzles</button>
+  <button data-tab="free">♟️ Play</button>
+  <button data-tab="options">⚙️ Options</button>
+</nav>
+
+<main>
+  <!-- ACADEMY WORLD academy-v1 -->
+  <section id="tab-academy" class="tab active">
+    <div class="academyHead">
+      <div id="academyRoom">♞ Grand Hall</div>
+      <div id="academyHint">🧭 Walk the academy — joystick or WASD, ✋ / E to interact</div>
+    </div>
+    <div id="academyWrap">
+      <canvas id="academyCanvas" aria-label="Walkable Midnight Chess Academy"></canvas>
+      <div id="academyPrompt" class="hidden"></div>
+      <div id="academyJoy" aria-label="Move joystick"><div id="academyKnob"></div></div>
+      <button id="academyAct" aria-label="Interact">✋</button>
+    </div>
+    <p class="academyHelp">Walk to a rival, coach, lesson board or puzzle pedestal and tap ✋.
+    Grand Hall · Training Wing · Puzzle Gallery · Library &amp; Clockwork Room · Club Room &amp; Shop —
+    the Tournament Hall opens when you beat The Twins. Menus above still work for quick play.</p>
+  </section>
+
+  <!-- MENU -->
+  <section id="tab-menu" class="tab">
+    <div class="hero"><h1>♞ Midnight Chess</h1>
+      <p>The candlelit hall awaits. Choose your path, <b>G</b>.</p>
+      <div id="menuStats" class="stats"></div></div>
+    <div id="menuCards"></div>
+  </section>
+
+  <!-- TRAINING -->
+  <section id="tab-training" class="tab">
+    <div class="hero"><h1>🎓 Training Academy</h1>
+      <p>Guided lessons: piece moves, tactics, openings, endgames.
+      Earn 🪙 coins for every lesson.</p>
+      <div id="trainingStats" class="stats"></div></div>
+    <div id="lessonList"></div>
+  </section>
+
+  <!-- OPTIONS -->
+  <section id="tab-options" class="tab">
+    <div class="hero"><h1>⚙️ Options &amp; Add-ons</h1>
+      <p>Difficulty, hints, timers, themes — buy themes with earned 🪙 coins.
+      No real-money purchases, ever.</p></div>
+    <div class="card" id="optionsCard"></div>
+    <div class="hero"><h1 style="font-size:21px">🎁 ADD-ON Themes</h1></div>
+    <div id="themeList"></div>
+  </section>
+
+  <!-- CAMPAIGN -->
+  <section id="tab-campaign" class="tab">
+    <div class="hero">
+      <h1>The Midnight Circuit</h1>
+      <p>Twelve players. One candlelit hall. Climb from the café tables to the
+      Grandmaster of Midnight — every win unlocks the next rival.</p>
+      <div id="campaignStats" class="stats"></div>
+    </div>
+    <div id="opponents"></div>
+  </section>
+
+  <!-- PUZZLES -->
+  <section id="tab-puzzles" class="tab">
+    <div class="hero"><h1>Mate Puzzles</h1>
+      <p>Find the forced checkmate. Earn stars: solve clean for ★★★.</p>
+      <div id="puzzleStats" class="stats"></div></div>
+    <div id="puzzleList"></div>
+  </section>
+
+  <!-- FREE PLAY -->
+  <section id="tab-free" class="tab">
+    <div class="hero"><h1>Free Play</h1><p>Pick your poison.</p></div>
+    <div class="card">
+      <label>Difficulty
+        <select id="freeDiff">
+          <option value="0">🌱 Beginner (~600)</option>
+          <option value="1">☕ Café (~900)</option>
+          <option value="2" selected>♟️ Club (~1300)</option>
+          <option value="3">🎓 Expert (~1700)</option>
+          <option value="4">👑 Master (~2100)</option>
+        </select></label>
+      <label>Play as
+        <select id="freeColor"><option value="w">White</option><option value="b">Black</option></select></label>
+      <label>Clock
+        <select id="freeClock">
+          <option value="0">No clock</option><option value="60">1 min</option>
+          <option value="180">3 min</option><option value="300" selected>5 min</option>
+          <option value="600">10 min</option>
+        </select></label>
+      <button id="startFree" class="bigbtn">▶ Start vs Computer</button>
+      <button id="start2p" class="bigbtn alt">👥 2 Players (same device)</button>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="gameView" class="hidden">
+    <div id="oppBar" class="playerbar"></div>
+    <div id="boardWrap"><div id="board"></div></div>
+    <div id="youBar" class="playerbar"></div>
+    <div id="status"></div>
+    <div class="controls">
+      <button id="hintBtn">💡 Hint</button>
+      <button id="undoBtn">↩ Undo</button>
+      <button id="flipBtn">🔄 Flip</button>
+      <button id="resignBtn">🏳 Resign</button>
+      <button id="quitBtn">✕ Exit</button>
+    </div>
+    <div id="moveList"></div>
+  </section>
+</main>
+
+<div id="modal" class="hidden"><div id="modalCard"></div></div>
+<div id="promo" class="hidden"><div id="promoCard"><p>Promote to</p><div id="promoBtns"></div></div></div>
+
+<script src="../arcade/passport.js"></script>
+<script src="chess.js"></script>
+<script src="academy.js"></script>
+<script src="game.js"></script>
+</body></html>

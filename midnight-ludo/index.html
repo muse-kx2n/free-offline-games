@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Midnight Ludo — Midnight Arcade</title>
+<meta name="theme-color" content="#0b1026">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== MENU ===== -->
+  <section id="screen-menu" class="screen active">
+    <header class="hero">
+      <div class="hero-pawns" aria-hidden="true"><span class="hp ruby"></span><span class="hp emerald"></span><span class="hp amber"></span><span class="hp sapphire"></span></div>
+      <p class="kicker">MIDNIGHT ARCADE</p>
+      <h1>Midnight <em>Ludo</em></h1>
+      <p class="tagline">Race four pawns home. Capture rivals, shelter on stars, and rule the midnight board.</p>
+      <div class="wallet"><span class="coin">●</span> <b id="menu-coins">0</b> coins <span class="wallet-sep">·</span> <span id="menu-record"></span></div>
+    </header>
+
+    <button id="btn-resume" class="menu-card resume hidden">
+      <span class="mc-icon">↩</span><span class="mc-text"><b>Resume game</b><small id="resume-sub">Pick up where you left off</small></span><span class="mc-go">›</span>
+    </button>
+
+    <nav class="menu-grid">
+      <button class="menu-card big" data-go="setup" data-mode="classic">
+        <span class="mc-icon">🎲</span><span class="mc-text"><b>Classic</b><small>2–4 players · vs AI or pass &amp; play</small></span><span class="mc-go">›</span>
+      </button>
+      <button class="menu-card big" data-go="setup" data-mode="quick">
+        <span class="mc-icon">⚡</span><span class="mc-text"><b>Quick Match</b><small>2 pawns each · fast &amp; fierce</small></span><span class="mc-go">›</span>
+      </button>
+      <button class="menu-card big gold" data-go="league">
+        <span class="mc-icon">🏆</span><span class="mc-text"><b>Midnight League</b><small id="league-sub">8 venues · named rivals · coin prizes</small></span><span class="mc-go">›</span>
+      </button>
+      <button class="menu-card big" id="btn-daily">
+        <span class="mc-icon">🌙</span><span class="mc-text"><b>Daily Match</b><small id="daily-sub">Today's seeded board · bonus coins</small></span><span class="mc-go">›</span>
+      </button>
+    </nav>
+
+    <nav class="menu-row">
+      <button data-go="shop"><span>🛍️</span>Shop</button>
+      <button data-go="stats"><span>🏅</span>Stats</button>
+      <button data-go="settings"><span>⚙️</span>Settings</button>
+      <button data-go="help"><span>❓</span>How to play</button>
+    </nav>
+    <p class="foot">Coins are earned in-game only — never real money. Progress saves on this device.</p>
+  </section>
+
+  <!-- ===== SETUP ===== -->
+  <section id="screen-setup" class="screen">
+    <header class="bar"><button class="back" data-go="menu">‹</button><h2 id="setup-title">Classic</h2><span class="wallet small"><span class="coin">●</span> <b class="coins-val">0</b></span></header>
+    <div class="panel">
+      <h3>Your colour</h3>
+      <div class="swatches" id="color-pick"></div>
+      <h3>Players</h3>
+      <div class="seg" id="player-count"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4" class="on">4</button></div>
+      <h3>Opponents</h3>
+      <div class="seg" id="opponent-kind"><button data-v="ai" class="on">🤖 AI rivals</button><button data-v="pass">👥 Pass &amp; play</button></div>
+      <div id="ai-options">
+        <h3>AI difficulty</h3>
+        <div class="seg" id="ai-diff"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div>
+        <h3>AI personality</h3>
+        <div class="seg wrap" id="ai-personality">
+          <button data-v="mixed" class="on">🎭 Mixed</button><button data-v="aggressive">⚔️ Aggressive</button>
+          <button data-v="defensive">🛡️ Defensive</button><button data-v="rusher">🏃 Rusher</button>
+        </div>
+      </div>
+      <h3>House rules</h3>
+      <label class="toggle-row"><span>Three sixes forfeit the turn</span><input type="checkbox" id="opt-threesix" checked><i></i></label>
+      <label class="toggle-row"><span>Blockades (2 pawns block a square)</span><input type="checkbox" id="opt-blockade"><i></i></label>
+      <button id="btn-start" class="cta">Start game 🎲</button>
+    </div>
+  </section>
+
+  <!-- ===== LEAGUE ===== -->
+  <section id="screen-league" class="screen">
+    <header class="bar"><button class="back" data-go="menu">‹</button><h2>Midnight League</h2><span class="wallet small"><span class="coin">●</span> <b class="coins-val">0</b></span></header>
+    <p class="lede">Climb eight venues, beat each named rival, and take their coin prize. Stakes are paid from your earned coins — if you can't cover a stake, entry is free but the prize is halved.</p>
+    <div id="league-list"></div>
+  </section>
+
+  <!-- ===== SHOP ===== -->
+  <section id="screen-shop" class="screen">
+    <header class="bar"><button class="back" data-go="menu">‹</button><h2>Shop</h2><span class="wallet small"><span class="coin">●</span> <b class="coins-val">0</b></span></header>
+    <p class="lede">Spend coins you've earned by playing. No real money, ever.</p>
+    <div id="shop-list"></div>
+  </section>
+
+  <!-- ===== STATS ===== -->
+  <section id="screen-stats" class="screen">
+    <header class="bar"><button class="back" data-go="menu">‹</button><h2>Stats &amp; Medals</h2><span class="wallet small"><span class="coin">●</span> <b class="coins-val">0</b></span></header>
+    <div id="stats-grid" class="stats-grid"></div>
+    <h3 class="section-h">Medals</h3>
+    <div id="medal-list"></div>
+  </section>
+
+  <!-- ===== SETTINGS ===== -->
+  <section id="screen-settings" class="screen">
+    <header class="bar"><button class="back" data-go="menu">‹</button><h2>Settings</h2></header>
+    <div class="panel">
+      <label class="toggle-row"><span>🔊 Sound effects</span><input type="checkbox" id="set-sound" checked><i></i></label>
+      <label class="toggle-row"><span>🎵 Midnight ambience</span><input type="checkbox" id="set-ambience"><i></i></label>
+      <label class="toggle-row"><span>✨ Animations</span><input type="checkbox" id="set-anim" checked><i></i></label>
+      <label class="toggle-row"><span>📳 Vibration</span><input type="checkbox" id="set-vibrate" checked><i></i></label>
+      <h3>Default house rules</h3>
+      <label class="toggle-row"><span>Three sixes forfeit the turn</span><input type="checkbox" id="set-threesix" checked><i></i></label>
+      <label class="toggle-row"><span>Blockades</span><input type="checkbox" id="set-blockade"><i></i></label>
+      <button id="btn-reset" class="danger">Reset all progress</button>
+    </div>
+  </section>
+
+  <!-- ===== HELP ===== -->
+  <section id="screen-help" class="screen">
+    <header class="bar"><button class="back" data-go="menu">‹</button><h2>How to play</h2></header>
+    <div class="panel help">
+      <p><b>Goal:</b> be first to bring all your pawns around the board and into the centre.</p>
+      <ul>
+        <li>🎲 Roll a <b>6</b> to move a pawn out of its base onto your coloured start square.</li>
+        <li>👆 Tap a glowing pawn to move it the rolled number of squares.</li>
+        <li>⚔️ Land on a rival pawn to <b>capture</b> it — it goes back to base, and you roll again.</li>
+        <li>⭐ <b>Star squares</b> and coloured starts are safe: no captures there.</li>
+        <li>🏠 After a full lap your pawns turn up your coloured <b>home column</b>, safe from rivals.</li>
+        <li>🎯 You need the <b>exact roll</b> to enter the centre. Overshooting pawns can't move.</li>
+        <li>🔁 Rolling a 6, capturing, or finishing a pawn earns an <b>extra roll</b>.</li>
+        <li>⚠️ Three 6s in a row forfeits the turn (house rule, can be switched off).</li>
+        <li>🧱 With <b>blockades</b> on, two of your pawns on one square block rivals from passing or landing.</li>
+      </ul>
+      <p><b>Coins</b> are earned by winning, capturing and finishing pawns. Spend them in the shop on boards, dice and pawn styles. The <b>League</b> pits you against named rivals for bigger prizes, and the <b>Daily Match</b> deals everyone the same dice sequence each day.</p>
+    </div>
+  </section>
+
+  <!-- ===== GAME ===== -->
+  <section id="screen-game" class="screen">
+    <header class="bar game-bar">
+      <button class="back" id="btn-quit" aria-label="Leave game">‹</button>
+      <h2 id="game-title">Classic</h2>
+      <button class="icon-btn" id="btn-mute" aria-label="Toggle sound">🔊</button>
+    </header>
+    <div id="player-chips"></div>
+    <div id="board-wrap">
+      <div id="board-frame">
+        <div id="board"></div>
+        <div id="pawn-layer"></div>
+        <div id="fx-layer"></div>
+      </div>
+    </div>
+    <div id="turn-banner">Your turn</div>
+    <div id="tray">
+      <div id="dice-scene"><div id="dice"></div></div>
+      <button id="btn-roll">Roll dice</button>
+      <div id="log" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ===== RESULT MODAL ===== -->
+  <div id="modal" class="hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div id="modal-emoji">🏆</div>
+      <h2 id="modal-title">Victory!</h2>
+      <p id="modal-body"></p>
+      <div id="modal-rewards"></div>
+      <div id="modal-ranks"></div>
+      <button id="modal-primary" class="cta">Play again</button>
+      <button id="modal-secondary" class="ghost">Back to menu</button>
+    </div>
+  </div>
+  <canvas id="confetti" class="hidden"></canvas>
+  <div id="toast" class="hidden"></div>
+</div>
+<script src="logic.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

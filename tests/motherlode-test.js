@@ -1,0 +1,430 @@
+/* Motherlode Mine — Deep Mining World tests. Run: node motherlode-test.js */
+"use strict";
+const path = require("path");
+const E = require(path.join(__dirname, "..", "files", "arcade", "motherlode-mine", "engine.js"));
+
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; }
+  else { fail++; console.log("FAIL:", name, extra !== undefined ? JSON.stringify(extra) : ""); }
+}
+function totalUnits(s) {
+  let n = E.bagCount(s.player.bag) + E.bagCount(s.stockpile) + E.bagCount(s.crushed) + E.bagCount(s.ingots);
+  s.piles.forEach(p => n += E.bagCount(p.bag));
+  Object.values(s.carts).forEach(c => n += E.bagCount(c.cargo));
+  s.workers.forEach(w => n += E.bagCount(w.bag));
+  return n;
+}
+function run(s, seconds, dt) {
+  dt = dt || 0.1;
+  const ev = [];
+  for (let t = 0; t < seconds; t += dt) { ev.length = 0; E.tick(s, dt, {}, ev); }
+}
+function richState() {
+  const s = E.newState(42);
+  s.money = 500000;
+  return s;
+}
+function discoverAll(s) {
+  E.FLOORS.forEach(f => { if (f.zone > 0) E.discoverNear(s, 1500, f.id, 5000, []); });
+}
+
+/* --- world structure --- */
+{
+  const s = E.newState(7);
+  ok(E.FLOORS.filter(f => f.zone === 1).length === 2, "zone1 has 2 galleries");
+  ok(E.FLOORS.filter(f => f.zone === 2).length === 2, "zone2 has 2 galleries");
+  ok(E.FLOORS.filter(f => f.zone === 3).length === 2, "zone3 has 2 galleries");
+  const ores = new Set(s.nodes.map(n => n.ore));
+  ok(["coal", "iron", "copper", "gold", "starmetal"].every(o => ores.has(o)), "all 5 ores exist", [...ores]);
+  ok(s.nodes.every(n => n.zone === E.floorById(n.floor).zone), "nodes on correct floors");
+  ok(!E.canReach(s, "surface", "z2a"), "zone2 unreachable before lift2");
+  ok(!E.canReach(s, "surface", "z3a"), "zone3 unreachable before lift3");
+  ok(E.canReach(s, "surface", "z1b"), "zone1 reachable by ladder");
+  s.builds.lift2 = true;
+  ok(E.canReach(s, "surface", "z2b"), "zone2 reachable after lift2");
+  ok(!E.canReach(s, "surface", "z3a"), "zone3 still gated after lift2 only");
+  s.builds.lift3 = true;
+  ok(E.canReach(s, "z1a", "z3b"), "zone3 reachable after lift3");
+  const a = E.newState(99), b = E.newState(99);
+  ok(JSON.stringify(a.nodes.map(n => [n.x, n.ore, n.amount])) ===
+     JSON.stringify(b.nodes.map(n => [n.x, n.ore, n.amount])), "seeded world deterministic");
+}
+
+/* --- player mining loop --- */
+{
+  const s = E.newState(42);
+  const node = s.nodes.find(n => n.floor === "z1a" && n.ore === "coal");
+  s.player.floor = "z1a"; s.player.x = node.x; s.player.y = E.floorById("z1a").y;
+  const ev = [];
+  for (let i = 0; i < 30 && E.bagCount(s.player.bag) < 5; i++) {
+    s.player.swingT = 0; E.doAction(s, ev);
+  }
+  ok(E.bagCount(s.player.bag) >= 5, "player mines coal by hand", E.bagCount(s.player.bag));
+  ok(s.stats.minedByHand >= 5, "minedByHand tracked");
+  ok(node.discovered, "mining discovers the vein");
+  // deposit into cart atomically
+  s.player.x = E.CART_X; const before = totalUnits(s);
+  E.doAction(s, ev);
+  ok(totalUnits(s) === before, "deposit conserves units");
+  ok(E.bagCount(s.carts.z1a.cargo) > 0, "cart loaded");
+  ok(E.bagCount(s.player.bag) === 0, "backpack emptied into cart");
+  // send cart, it must arrive at stockpile with every unit
+  const cargo = E.bagCount(s.carts.z1a.cargo);
+  ok(E.sendCart(s, "z1a", ev), "cart sends");
+  run(s, 60);
+  ok(E.bagCount(s.stockpile) === cargo, "cart delivered all units to yard", [E.bagCount(s.stockpile), cargo]);
+  ok(s.carts.z1a.state === "loading", "cart returned to loading");
+  // sell raw
+  const money0 = s.money;
+  s.player.floor = "surface"; s.player.x = E.SELL_X; s.player.y = 260; s.sellMode = "raw";
+  E.doAction(s, ev);
+  ok(s.money > money0, "selling raw earns money", s.money - money0);
+  ok(E.bagCount(s.stockpile) === 0, "stockpile emptied by sale");
+}
+
+/* --- pick tiers / durability --- */
+{
+  const s = E.newState(42);
+  const gold = s.nodes.find(n => n.ore === "gold");
+  s.builds.lift2 = true; s.builds.lift3 = true;
+  s.player.floor = gold.floor; s.player.x = gold.x; s.player.y = E.floorById(gold.floor).y;
+  ok(E.contextAction(s).id === "too-hard", "gold too hard for rusty pick");
+  s.upgrades.pick = 2;
+  ok(E.contextAction(s).id === "mine", "gold mineable with tier-2 pick");
+  const star = s.nodes.find(n => n.ore === "starmetal");
+  s.player.floor = star.floor; s.player.x = star.x; s.player.y = E.floorById(star.floor).y;
+  ok(E.contextAction(s).id === "too-hard", "starmetal needs tier-3 pick");
+  s.upgrades.pick = 3;
+  ok(E.contextAction(s).id === "mine", "starmetal mineable with tier-3 pick");
+}
+
+/* --- processing chain values + bottleneck + staffing --- */
+{
+  const s = richState();
+  E.build(s, "crusher"); E.build(s, "smelter");
+  s.stockpile.copper = 20;
+  run(s, 120); // unstaffed 40%: crusher 0.55*0.4=0.22/s -> ~26 units max, smelter slower
+  const crushedPlusIngots = E.bagCount(s.crushed) + E.bagCount(s.ingots);
+  ok(crushedPlusIngots > 0 && crushedPlusIngots <= 20, "crusher processed some ore", crushedPlusIngots);
+  ok(totalUnits(s) === 20, "processing conserves units", totalUnits(s));
+  ok(E.machineStatus(s).crusher === "running-slow" || E.machineStatus(s).crusher === "no-input",
+     "unstaffed crusher is slow", E.machineStatus(s));
+  // operator speeds it up
+  const s2 = richState();
+  E.build(s2, "crusher");
+  E.hire(s2, "operator");
+  s2.stockpile.iron = 60;
+  run(s2, 60);
+  const staffedOut = E.bagCount(s2.crushed);
+  const s3 = richState();
+  E.build(s3, "crusher");
+  s3.stockpile.iron = 60;
+  run(s3, 60);
+  ok(staffedOut > E.bagCount(s3.crushed) * 1.8, "operator roughly doubles+ throughput",
+     [staffedOut, E.bagCount(s3.crushed)]);
+  ok(E.machineStatus(s2).staffed, "operator counted as staffed");
+  // value chain: 10 copper raw vs crushed vs ingot
+  function sellValue(bagName, mult) {
+    const st = E.newState(1); st[bagName].copper = 10; st.money = 0;
+    return E.sellStock(st, bagName === "stockpile" ? "raw" : bagName, []);
+  }
+  const raw = sellValue("stockpile"), cru = sellValue("crushed"), ing = sellValue("ingots");
+  ok(raw === 260, "10 copper raw = $260", raw);
+  ok(cru === Math.round(260 * E.CRUSH_MULT) && E.CRUSH_MULT === 1.25, "crushed = x1.25 (Grok Audit retune)", cru);
+  ok(ing === Math.round(260 * E.INGOT_MULT) && E.INGOT_MULT === 1.7, "ingots = x1.7 (Grok Audit retune)", ing);
+  // stall reasons
+  const s4 = richState();
+  ok(E.machineStatus(s4).crusher === "not-built", "stall: not-built");
+  E.build(s4, "crusher");
+  ok(E.machineStatus(s4).crusher === "no-input", "stall: no-input");
+  s4.stockpile.coal = 5; s4.crushed.coal = E.derived(s4).storeCap;
+  ok(E.machineStatus(s4).crusher === "output-full", "stall: output-full");
+}
+
+/* --- economy: no infinite multiplier, contracts prices-only --- */
+{
+  const s = richState();
+  const d0 = E.derived(s);
+  s.addons.contracts = 3;
+  const d1 = E.derived(s);
+  ok(d1.priceMult === 2.5 && Math.abs(d1.priceMultRaw - 3.375) < 0.001 && d1.priceMultCapped, "contracts price mult hard-capped x2.5 (raw 3.375)", d1.priceMult);
+  ok(d1.crusherRate === d0.crusherRate && d1.smelterRate === d0.smelterRate, "contracts do not change machine rates");
+  ok(d1.bagCap === d0.bagCap && d1.cartCap === d0.cartCap, "contracts do not change capacities");
+  ok(E.wagePerMin(s) === 0, "no crew no wages");
+  E.hire(s, "miner"); E.hire(s, "hauler"); E.hire(s, "operator");
+  ok(E.wagePerMin(s) === 90, "wages 30+25+35=90/min", E.wagePerMin(s));
+  s.addons.festival = 1;
+  ok(Math.abs(E.wagePerMin(s) - 72) < 0.01, "festival wages -20%", E.wagePerMin(s));
+  // hire costs escalate, crew cap enforced
+  const s2 = richState();
+  const c1 = E.hireCost(s2, "miner");
+  E.hire(s2, "miner");
+  ok(E.hireCost(s2, "miner") > c1, "hire cost escalates");
+  let hired = 1;
+  while (E.hire(s2, "miner")) hired++;
+  ok(hired === E.derived(s2).crewCap, "crew cap enforced", hired);
+  // cannot spend below zero
+  const s3 = E.newState(1); s3.money = 10;
+  ok(!E.buyUpgrade(s3, "pick") && s3.money === 10, "cannot buy unaffordable upgrade");
+  ok(!E.build(s3, "crusher"), "cannot build unaffordable");
+}
+
+/* --- worker role soak: 10 minutes, conservation, no stuck --- */
+{
+  const s = richState();
+  s.builds.lift2 = true; s.builds.lift3 = true;
+  s.upgrades.pick = 3; s.upgrades.bunk = 3; s.upgrades.cart = 2; s.upgrades.store = 2;
+  E.build(s, "crusher"); E.build(s, "smelter");
+  discoverAll(s);
+  E.hire(s, "miner"); E.hire(s, "miner"); E.hire(s, "miner");
+  E.hire(s, "hauler"); E.hire(s, "hauler"); E.hire(s, "operator");
+  const ev = [];
+  let maxStuck = 0, nan = false;
+  for (let t = 0; t < 600; t += 0.1) {
+    ev.length = 0; E.tick(s, 0.1, {}, ev);
+    s.workers.forEach(w => {
+      maxStuck = Math.max(maxStuck, w.stuck);
+      if (!isFinite(w.x) || !isFinite(w.y)) nan = true;
+    });
+    if (!isFinite(s.money)) nan = true;
+  }
+  ok(!nan, "soak: no NaN");
+  ok(maxStuck < 6, "soak: no worker stuck >=6s", maxStuck);
+  ok(s.stats.minedTotal > 200, "soak: crew mined substantially", s.stats.minedTotal);
+  const accounted = totalUnits(s) + s.stats.soldUnits;
+  const produced = s.stats.minedTotal + (s.stats.rubble || 0);
+  ok(accounted === produced, "soak: every produced unit accounted for",
+     [accounted, produced]);
+  ok(s.stats.ingotsMade > 0, "soak: ingots produced", s.stats.ingotsMade);
+  // reservations: no node claimed by two workers (claimedBy is single) and claims match targets
+  const claims = s.nodes.filter(n => n.claimedBy !== null).map(n => n.claimedBy);
+  ok(new Set(claims).size === claims.length, "soak: node reservations unique");
+  console.log("  soak: mined", s.stats.minedTotal, "ingots", s.stats.ingotsMade,
+              "stock", E.bagCount(s.stockpile), "crushed", E.bagCount(s.crushed),
+              "piles", s.piles.length, "money", Math.round(s.money));
+}
+
+/* --- resting when treasury empty, resumes on sale --- */
+{
+  const s = E.newState(42);
+  s.money = 600; E.hire(s, "miner");
+  discoverAll(s);
+  s.money = 0.5;
+  run(s, 30);
+  ok(s.resting, "crew rests when treasury empty");
+  ok(s.workers[0].state === "rest", "worker in rest state", s.workers[0].state);
+  s.stockpile.iron = 20; s.sellMode = "raw";
+  s.player.floor = "surface"; s.player.x = E.SELL_X; s.player.y = 260;
+  E.doAction(s, []);
+  ok(!s.resting && s.money >= 100, "sale >=$100 wakes crew", s.money);
+}
+
+/* --- missions order + idempotent rewards --- */
+{
+  const s = richState();
+  const ev = [];
+  s.stats.minedByHand = 5;
+  run(s, 1);
+  ok(s.claimedMissions.includes("m1"), "m1 claimed");
+  const moneyAfter = s.money;
+  run(s, 5);
+  ok(s.ledger.filter(l => l.reason === "mission:m1").length === 1, "m1 reward paid once");
+  // save/load must not re-pay
+  const s2 = E.deserialize(E.serialize(s));
+  run(s2, 3);
+  ok(s2.ledger.filter(l => l.reason === "mission:m1").length <= 1, "no re-pay after reload");
+  ok(E.MISSIONS.length === 12, "12 missions");
+}
+
+/* --- save round-trip + backup validity + old-save migration --- */
+{
+  const s = richState();
+  s.builds.lift2 = true; E.build(s, "crusher");
+  s.upgrades.pick = 2; s.addons.contracts = 1;
+  E.hire(s, "miner"); E.hire(s, "hauler");
+  discoverAll(s);
+  run(s, 120);
+  s.player.bag.gold = 3;
+  const json = E.serialize(s);
+  ok(E.isValidSave(json), "save validates");
+  ok(!E.isValidSave("{corrupt"), "corrupt save rejected");
+  ok(!E.isValidSave(JSON.stringify({ schema: 99 })), "wrong schema rejected");
+  const s2 = E.deserialize(json);
+  ok(Math.round(s2.money) === Math.round(s.money), "money round-trips");
+  ok(s2.workers.length === 2, "workers round-trip");
+  ok(s2.builds.lift2 && s2.builds.crusher, "builds round-trip");
+  ok(s2.upgrades.pick === 2 && s2.addons.contracts === 1, "upgrades/addons round-trip");
+  ok(s2.player.bag.gold === 3, "backpack round-trips");
+  ok(totalUnits(s2) === totalUnits(s), "all units round-trip", [totalUnits(s2), totalUnits(s)]);
+  ok(s2.stats.veinsFound === s.stats.veinsFound, "veins round-trip");
+  // old pod save migration
+  const old = JSON.stringify({ money: 4000, bestDepth: 500, wins: 1, cargo: [] });
+  const mig = E.migrateOldSave(old);
+  ok(mig && mig.money === 60 + Math.min(5000, 1000 + 1000 + 1000), "old save stake converted", mig && mig.money);
+  ok(E.migrateOldSave("not json") === null, "bad old save -> null");
+  const mig2 = E.migrateOldSave(JSON.stringify({ money: 99999999, bestDepth: 99999, wins: 9 }));
+  ok(mig2.money === 5060, "migration bonus capped at 5000", mig2.money);
+}
+
+/* --- offline bounds --- */
+{
+  const s = richState();
+  ok(E.offlineBreakdown(s, 7200).amount === 0, "no crew -> no offline");
+  s.builds.lift2 = true; s.upgrades.pick = 1;
+  E.build(s, "crusher");
+  E.hire(s, "miner"); E.hire(s, "hauler");
+  discoverAll(s);
+  const ob = E.offlineBreakdown(s, 7200);
+  ok(ob.amount > 0, "offline earns with crew", ob);
+  const obLong = E.offlineBreakdown(s, 72 * 3600);
+  ok(obLong.amount === ob.amount, "offline capped at 2h", [obLong.amount, ob.amount]);
+  ok(E.offlineBreakdown(s, 30).amount === 0, "short absence -> nothing");
+  // offline can never exceed gross value of bottleneck throughput
+  ok(ob.amount <= ob.gross, "offline net <= gross");
+}
+
+/* --- hazards: cave-in telegraphed, no unit loss --- */
+{
+  const s = richState();
+  s.builds.lift2 = true; s.builds.lift3 = true;
+  s.hazardT = 0.05;
+  run(s, 0.2);
+  ok(!!s.cavein && s.cavein.phase === "warn", "cave-in warns first");
+  const unitsBefore = totalUnits(s);
+  s.player.floor = s.cavein.floor; s.player.x = s.cavein.x; s.player.y = E.floorById(s.cavein.floor).y;
+  run(s, 4);
+  ok(s.cavein === null, "cave-in resolves");
+  ok(totalUnits(s) === unitsBefore + 2, "rubble gold pile appears, nothing lost",
+     [totalUnits(s), unitsBefore]);
+}
+
+/* --- lift ride + player vertical movement --- */
+{
+  const s = richState();
+  s.builds.lift2 = true;
+  s.player.x = E.WORLD.shaftX; s.player.floor = "surface"; s.player.y = 260;
+  E.doAction(s, []); // lift-call boards if lift present
+  ok(s.player.onLift, "player boards lift");
+  E.doAction(s, []); // ride to next stop
+  run(s, 8);
+  ok(s.lift.y > 260, "lift descended", s.lift.y);
+  ok(s.player.y === s.lift.y, "player rides lift platform");
+  // ladder climb
+  const s2 = E.newState(42);
+  s2.player.x = 700; s2.player.floor = "surface"; s2.player.y = 260;
+  const ev = [];
+  for (let t = 0; t < 8; t += 0.1) E.tick(s2, 0.1, { x: 0, y: 1 }, ev);
+  ok(s2.player.floor === "z1a", "ladder climbs down to z1a", s2.player.floor);
+  for (let t = 0; t < 8; t += 0.1) E.tick(s2, 0.1, { x: 0, y: -1 }, ev);
+  ok(s2.player.floor === "surface", "ladder climbs back up", s2.player.floor);
+}
+
+/* --- economy pacing sanity (bot) --- */
+{
+  // miner+hauler in zone1 should be net-positive but not explosive
+  const s = E.newState(42);
+  s.money = 2000;
+  discoverAll(s);
+  E.hire(s, "miner"); E.hire(s, "hauler");
+  const money0 = s.money;
+  run(s, 600);
+  // sell everything raw at the end
+  s.sellMode = "raw";
+  const gained = E.sellStock(s, "raw", []);
+  const net = (s.money - money0);
+  console.log("  pacing: 10min miner+hauler net after wages + raw sale =", Math.round(net),
+              "(mined", s.stats.minedTotal + ")");
+  ok(s.stats.minedTotal > 60, "crew produces in zone1", s.stats.minedTotal);
+  ok(net > -600, "crew not a money pit", net);
+}
+
+/* --- Grok Audit 01: processing ratio, offline ratio, recovery, ramp, TTL, idempotency --- */
+{
+  function lateState(processed, miners) {
+    const s = E.newState(42); s.money = 100000000;
+    s.builds = { crusher: processed, smelter: processed, lift2: true, lift3: true, conveyor: true, assay: true };
+    s.upgrades = { pick: 4, backpack: 5, boots: 4, lamp: 4, cart: 5, bunk: 5, store: 5 };
+    s.addons.contracts = 3; discoverAll(s);
+    for (let i = 0; i < miners; i++) E.hire(s, "miner");
+    E.hire(s, "hauler"); E.hire(s, "operator");
+    s.workers.forEach(w => w.age = E.RAMP_SEC);
+    return s;
+  }
+  function valueOf(s) {
+    const pm = E.derived(s).priceMult;
+    return s.money + E.bagValue(s.stockpile, 1) * pm + E.bagValue(s.crushed, E.CRUSH_MULT) * pm +
+      E.bagValue(s.ingots, E.INGOT_MULT) * pm + E.bagValue(s.player.bag, 1) * pm +
+      s.piles.reduce((t, p) => t + E.bagValue(p.bag, 1) * pm, 0) +
+      Object.values(s.carts).reduce((t, c) => t + E.bagValue(c.cargo, 1) * pm, 0) +
+      s.workers.reduce((t, w) => t + E.bagValue(w.bag, 1) * pm, 0);
+  }
+  function activeNet(processed, miners) {
+    const s = lateState(processed, miners), v0 = valueOf(s), ev = [];
+    for (let t = 0; t < 600; t += 0.1) {
+      ev.length = 0; E.tick(s, 0.1, {}, ev);
+      if (t % 30 < 0.1) E.sellStock(s, processed ? "best" : "raw", []);
+    }
+    E.sellStock(s, processed ? "best" : "raw", []);
+    return { net: valueOf(s) - v0, state: s };
+  }
+  for (const miners of [1, 4]) {
+    const raw = activeNet(false, miners), proc = activeNet(true, miners);
+    const ratio = proc.net / raw.net;
+    console.log("  audit mine processed/raw miners=" + miners + ":", Math.round(proc.net), "/", Math.round(raw.net), "=", ratio.toFixed(3));
+    ok(raw.net > 0 && ratio <= 1.8, "processed net/min <=1.8x raw, miners=" + miners, ratio);
+  }
+  // offline <=25% of same-duration active net (late crew)
+  const base = lateState(true, 4);
+  const off = E.offlineBreakdown(base, 600).amount;
+  const act = activeNet(true, 4).net;
+  console.log("  audit mine offline/active:", off, "/", Math.round(act), "=", (off / act).toFixed(3));
+  ok(act > 0 && off / act <= 0.25, "offline <=25% of active net (600s)", [off, act]);
+  ok(E.OFFLINE_EFF === 0.18, "offline efficiency 18%");
+}
+// one-click wage recovery + bail-out loan repay
+{
+  const s = E.newState(42); s.money = 600; E.hire(s, "miner"); discoverAll(s);
+  s.money = 0; s.resting = true; s.stockpile.gold = 10;
+  const rec = E.emergencySell(s, []);
+  ok(!s.resting && s.money >= 100 && rec.proceeds > 0 && E.bagCount(s.stockpile) === 0,
+     "emergency sell recovers resting crew in one action", rec);
+  const s2 = E.newState(42); s2.money = 600; E.hire(s2, "miner");
+  s2.money = 0; s2.resting = true;
+  const rec2 = E.emergencySell(s2, []);
+  ok(!s2.resting && s2.money === 100 && rec2.advance === 100 && s2.bailoutDebt === 100 && s2.throttleT > 0,
+     "bail-out advance recovers with no inventory (loan)", rec2);
+  s2.stockpile.gold = 10; E.sellStock(s2, "raw", []);
+  ok(s2.bailoutDebt < 100, "future earnings repay bail-out debt", s2.bailoutDebt);
+}
+// hiring ramp + claim TTL
+ok(Math.abs(E.workerEfficiency({ age: 0 }) - 0.55) < 1e-9 &&
+   E.workerEfficiency({ age: E.RAMP_SEC }) === 1, "new-worker efficiency ramp 55%->100%");
+{
+  const s = richState(); E.hire(s, "miner"); E.hire(s, "hauler");
+  s.time = 1000;
+  const orphan = s.nodes[0]; orphan.claimedBy = s.workers[0].id; orphan.claimedAt = 1000 - E.CLAIM_TTL - 1;
+  s.workers[0].targetNode = orphan.id; s.workers[0].state = "goto";
+  const fresh = s.nodes[1]; fresh.claimedBy = s.workers[1].id; fresh.claimedAt = 1000;
+  s.piles.push({ id: 999, x: 900, floor: "z1a", bag: Object.assign(E.emptyBag(), { coal: 3 }),
+                 claimedBy: s.workers[1].id, claimedAt: 1000 - E.CLAIM_TTL - 5 });
+  s.workers[1].targetPile = 999; s.workers[1].state = "collect";
+  ok(E.sweepClaims(s) === 2 && orphan.claimedBy === null && fresh.claimedBy === s.workers[1].id &&
+     s.workers[0].targetNode === null && s.piles[0].claimedBy === null && s.workers[1].targetPile === null,
+     "orphaned node/pile claims expire after TTL, fresh kept");
+}
+// offline claim token + cooldown idempotency
+{
+  const now = Date.now(), lastSeen = now - 3600 * 1000;
+  const first = E.offlineClaimDecision(lastSeen, null, now);
+  ok(first.grant && first.claim.token, "first offline claim grants with token");
+  const second = E.offlineClaimDecision(lastSeen, first.claim, now + 1000);
+  ok(!second.grant && second.blocked, "second tab/reload same lastSeen blocked by cooldown");
+  const after = E.offlineClaimDecision(lastSeen, first.claim, now + 61000);
+  ok(after.grant, "claim may re-grant after cooldown (crash-before-save)");
+  const other = E.offlineClaimDecision(lastSeen + 5000, first.claim, now + 1000);
+  ok(other.grant, "new lastSeen is a new claim");
+}
+
+console.log("\n" + pass + " PASS, " + fail + " FAIL");
+process.exit(fail ? 1 : 0);

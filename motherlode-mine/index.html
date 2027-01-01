@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Motherlode Mine — Deep Mining World · Midnight Arcade</title>
+<meta name="theme-color" content="#0d1020">
+<meta name="description" content="Walk the mine yourself: prospect veins, swing the pick, load carts, ride the lift, crush and smelt ore, hire miners, haulers and operators, and restore the Motherlode.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill" id="coins">🪙 $60</div>
+    <div class="pill" id="backpack">🎒 0/10</div>
+    <div class="pill" id="stock">🪨 0</div>
+    <button class="pill sellbtn" id="btnSellMode" aria-label="Sell mode">💰 Best price</button>
+    <button class="iconbtn" id="btnPause" aria-label="Pause">⏸️</button>
+    <button class="iconbtn" id="btnMute" aria-label="Sound">🔊</button>
+  </div>
+  <div id="quest"></div>
+  <div id="depth"></div>
+  <div id="hint" class="hidden"></div>
+  <div id="toast"></div>
+  <canvas id="minimap" width="64" height="150"></canvas>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <button id="btnAction">⛏️<span>MINE</span></button>
+  <div id="dock">
+    <button data-panel="build">🏗️<span>Build</span></button>
+    <button data-panel="upgrades">⬆️<span>Upgrades</span></button>
+    <button data-panel="crew">👷<span>Crew</span></button>
+    <button data-panel="missions">🏆<span>Missions</span></button>
+    <button data-panel="addons">🎁<span>Add-ons</span></button>
+  </div>
+</div>
+
+<div id="menu">
+  <div class="card">
+    <div class="logo">⛏️🛒🌌</div>
+    <h1>MOTHERLODE<br>MINE</h1>
+    <p class="tag">Walk the galleries yourself. Prospect veins, swing the pick,<br>
+    load the carts, ride the lift into the Golden Dark.<br>
+    <b>Crush. Smelt. Hire a crew. Restore the Motherlode.</b></p>
+    <button class="big" id="btnPlay">▶ &nbsp;ENTER THE MINE</button>
+    <button class="ghost" id="btnHow">📖 How to play</button>
+    <button class="ghost" id="btnReset">🗑️ Reset mine</button>
+    <p class="fine">Midnight Arcade · Deep Mining World · earned coins only · saves on this device</p>
+  </div>
+</div>
+
+<div id="sheet" class="hidden">
+  <div class="sheetCard">
+    <div class="sheetHead"><h2 id="sheetTitle"></h2><button class="iconbtn" id="btnCloseSheet">✖️</button></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div id="pause" class="hidden">
+  <div class="card small">
+    <h2>⏸️ Paused</h2>
+    <p id="pauseStats"></p>
+    <label class="setrow">🔊 Sound <input type="range" id="setSfx" min="0" max="100" value="80"></label>
+    <label class="setrow">🌌 Ambience <input type="range" id="setAmb" min="0" max="100" value="50"></label>
+    <label class="setrow">📳 Camera shake <input type="checkbox" id="setShake" checked></label>
+    <button class="big" id="btnResume">▶ Resume</button>
+    <button class="ghost" id="btnMenu">🏠 Main menu</button>
+  </div>
+</div>
+
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

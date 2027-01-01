@@ -1,0 +1,967 @@
+/* Motherlode Mine — Deep Mining World: rendering, input, audio, UI.
+   Simulation lives in engine.js (MotherlodeEngine). Marker: deep-mining-world-1 */
+(function () {
+  "use strict";
+  var E = window.MotherlodeEngine;
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  }
+  window.addEventListener("resize", resize); resize();
+
+  /* ---------- save / load / migration / offline ---------- */
+  var state = null, offlineMsg = null, migratedMsg = null;
+  function saveGame() {
+    if (!state) return;
+    try {
+      var json = E.serialize(state);
+      var prev = localStorage.getItem(E.SAVE_KEY);
+      if (prev && E.isValidSave(prev)) localStorage.setItem(E.SAVE_KEY + "-backup", prev);
+      localStorage.setItem(E.SAVE_KEY, json);
+    } catch (e) { /* storage full/blocked: keep playing */ }
+  }
+  function loadGame() {
+    var json = null;
+    try { json = localStorage.getItem(E.SAVE_KEY); } catch (e) {}
+    if (json && E.isValidSave(json)) {
+      state = E.deserialize(json);
+    } else {
+      var backup = null;
+      try { backup = localStorage.getItem(E.SAVE_KEY + "-backup"); } catch (e) {}
+      if (backup && E.isValidSave(backup)) {
+        state = E.deserialize(backup);
+      } else {
+        var old = null;
+        try { old = localStorage.getItem(E.OLD_SAVE_KEY); } catch (e) {}
+        var migrated = old ? E.migrateOldSave(old) : null;
+        if (migrated) {
+          state = migrated;
+          if (state.stats.migrated > 0)
+            migratedMsg = "⛏️ Old mine stake converted: +$" + state.stats.migrated + " starting funds!";
+        } else state = E.newState(20270101);
+      }
+    }
+    if (state.lastSeen) {
+      var away = (Date.now() - state.lastSeen) / 1000;
+      var claimKey = E.SAVE_KEY + "-offline-claim", existingClaim = null;
+      try { existingClaim = JSON.parse(localStorage.getItem(claimKey) || "null"); } catch (e) {}
+      var decision = E.offlineClaimDecision(state.lastSeen, existingClaim, Date.now());
+      if (decision.claim) { try { localStorage.setItem(claimKey, JSON.stringify(decision.claim)); } catch (e) {} }
+      state.offlineClaim = decision.claim;
+      if (away > 300 && decision.grant) {
+        var ob = E.offlineBreakdown(state, away);
+        if (ob.amount > 0) {
+          state.money += ob.amount; state.totalEarned += ob.amount;
+          offlineMsg = "🌙 While you were away the crew earned $" + ob.amount +
+            " (gross $" + ob.gross + " − wages/running $" + ob.wages + ", " +
+            Math.round(ob.seconds / 60) + " min at 18% efficiency)";
+        }
+      }
+    }
+    saveGame(); // immediate save-on-load: offline grant cannot repeat
+  }
+  loadGame();
+
+  /* ---------- audio ---------- */
+  var AC = null, master = null, ambGain = null;
+  function audio() {
+    if (AC) { if (AC.state === "suspended") AC.resume(); return AC; }
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = AC.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 6;
+      master = AC.createGain(); master.gain.value = state.settings.muted ? 0 : state.settings.sfx;
+      master.connect(comp); comp.connect(AC.destination);
+      ambGain = AC.createGain(); ambGain.gain.value = state.settings.amb * 0.5;
+      ambGain.connect(master);
+      startAmbience();
+    } catch (e) { AC = null; }
+    return AC;
+  }
+  function tone(freq, dur, type, vol, slideTo, dest) {
+    if (!audio()) return;
+    var o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    g.gain.setValueAtTime(vol || 0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur, vol, filterFreq, type) {
+    if (!audio()) return;
+    var len = Math.max(1, Math.floor(AC.sampleRate * dur));
+    var buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = AC.createBufferSource(); src.buffer = buf;
+    var f = AC.createBiquadFilter(); f.type = type || "lowpass"; f.frequency.value = filterFreq || 800;
+    var g = AC.createGain(); g.gain.value = vol || 0.2;
+    src.connect(f); f.connect(g); g.connect(master); src.start();
+  }
+  var ambNodes = null;
+  function startAmbience() {
+    if (!AC || ambNodes) return;
+    // cavern air: filtered noise loop + slow LFO; drips scheduled in tick
+    var len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    var last = 0;
+    for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
+    var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 320;
+    var g = AC.createGain(); g.gain.value = 0.16;
+    var lfo = AC.createOscillator(), lg = AC.createGain();
+    lfo.frequency.value = 0.07; lg.gain.value = 0.06;
+    lfo.connect(lg); lg.connect(g.gain);
+    src.connect(f); f.connect(g); g.connect(ambGain);
+    src.start(); lfo.start();
+    ambNodes = { src: src };
+  }
+  var ORE_PITCH = { coal: 180, iron: 260, copper: 340, gold: 520, starmetal: 760 };
+  function sfx(name, opt) {
+    if (state.settings.muted) return;
+    opt = opt || {};
+    switch (name) {
+      case "strike": noise(0.07, 0.25, 2400, "highpass"); tone(ORE_PITCH[opt.ore] || 240, 0.16, "triangle", 0.16, (ORE_PITCH[opt.ore] || 240) * 0.6); break;
+      case "ore": tone(880, 0.12, "sine", 0.12, 1320); break;
+      case "coin": tone(1180, 0.1, "square", 0.07); setTimeout(function () { tone(1560, 0.16, "square", 0.07); }, 60); break;
+      case "cart": noise(0.3, 0.12, 300); tone(70, 0.3, "sine", 0.12, 50); break;
+      case "lift": tone(120, 0.5, "sawtooth", 0.05, 190); noise(0.4, 0.05, 600); break;
+      case "prospect": tone(620, 0.2, "sine", 0.12, 930); break;
+      case "vein": [660, 880, 1100].forEach(function (f, i) { setTimeout(function () { tone(f, 0.22, "triangle", 0.14); }, i * 90); }); break;
+      case "mission": [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { tone(f, 0.3, "triangle", 0.16); }, i * 110); }); break;
+      case "rumble": noise(1.2, 0.3, 140); tone(42, 1.2, "sine", 0.25, 30); break;
+      case "crash": noise(0.5, 0.4, 500); tone(60, 0.5, "sine", 0.3, 35); break;
+      case "repair": tone(440, 0.09, "square", 0.1); setTimeout(function () { tone(440, 0.09, "square", 0.1); }, 120); break;
+      case "drip": tone(1400, 0.18, "sine", 0.035, 700); break;
+      case "buy": tone(740, 0.12, "triangle", 0.14, 990); break;
+      case "error": tone(160, 0.2, "square", 0.1, 110); break;
+    }
+  }
+  function haptic(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+
+  /* ---------- input ---------- */
+  var input = { x: 0, y: 0 };
+  var keys = {};
+  window.addEventListener("keydown", function (e) {
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === " " || e.key.toLowerCase() === "e") { e.preventDefault(); pressAction(); }
+  });
+  window.addEventListener("keyup", function (e) { keys[e.key.toLowerCase()] = false; });
+  function keyInput() {
+    var x = 0, y = 0;
+    if (keys["a"] || keys["arrowleft"]) x -= 1;
+    if (keys["d"] || keys["arrowright"]) x += 1;
+    if (keys["w"] || keys["arrowup"]) y -= 1;
+    if (keys["s"] || keys["arrowdown"]) y += 1;
+    return { x: x, y: y };
+  }
+  var joy = document.getElementById("joy"), knob = document.getElementById("joyKnob");
+  var joyActive = false;
+  function joyMove(e) {
+    var r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var dx = e.clientX - cx, dy = e.clientY - cy;
+    var len = Math.sqrt(dx * dx + dy * dy), max = r.width / 2 - 8;
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    knob.style.transform = "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px))";
+    input.x = Math.abs(dx) < 8 ? 0 : dx / max;
+    input.y = Math.abs(dy) < 10 ? 0 : dy / max;
+  }
+  joy.addEventListener("pointerdown", function (e) { joyActive = true; joy.setPointerCapture(e.pointerId); joyMove(e); });
+  joy.addEventListener("pointermove", function (e) { if (joyActive) joyMove(e); });
+  function joyEnd() { joyActive = false; input.x = 0; input.y = 0; knob.style.transform = "translate(-50%,-50%)"; }
+  joy.addEventListener("pointerup", joyEnd); joy.addEventListener("pointercancel", joyEnd);
+
+  var actionHeld = false, actionTimer = 0;
+  var btnAction = document.getElementById("btnAction");
+  function pressAction() {
+    if (!playing || paused) return;
+    audio();
+    var events = [];
+    E.doAction(state, events);
+    handleEvents(events);
+    refreshHUD();
+  }
+  btnAction.addEventListener("pointerdown", function (e) { e.preventDefault(); actionHeld = true; pressAction(); });
+  window.addEventListener("pointerup", function () { actionHeld = false; });
+  btnAction.addEventListener("pointerleave", function () { actionHeld = false; });
+
+  /* ---------- particles / floaters / toast ---------- */
+  var particles = [], floaters = [], shake = 0;
+  function burst(x, y, color, n, speed, life, grav) {
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = (0.3 + Math.random() * 0.7) * (speed || 140);
+      particles.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
+                       life: (life || 0.7) * (0.5 + Math.random()), t: 0, color: color,
+                       size: 2 + Math.random() * 4, grav: grav === undefined ? 420 : grav });
+    }
+    if (particles.length > 420) particles.splice(0, particles.length - 420);
+  }
+  function floater(x, y, text, color) {
+    floaters.push({ x: x, y: y, text: text, color: color || "#ffd75e", t: 0 });
+    if (floaters.length > 24) floaters.shift();
+  }
+  var toastEl = document.getElementById("toast"), toastT = null;
+  function toast(msg, ms) {
+    toastEl.textContent = msg; toastEl.style.opacity = "1";
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { toastEl.style.opacity = "0"; }, ms || 2800);
+  }
+  function floorY(id) { return E.floorById(id).y; }
+  function handleEvents(events) {
+    events.forEach(function (ev) {
+      switch (ev.type) {
+        case "strike":
+          sfx("strike", { ore: ev.ore }); haptic(12);
+          burst(ev.x, floorY(ev.floor) - 46, E.ORES[ev.ore].glow, 7, 150, 0.5);
+          if (ev.worn) toast("🪨 Pick is dull! Repair at the anvil on the surface.");
+          break;
+        case "worker-strike":
+          if (Math.abs(ev.x - state.player.x) < 520 && ev.floor === state.player.floor)
+            burst(ev.x, floorY(ev.floor) - 46, E.ORES[ev.ore].glow, 4, 110, 0.4);
+          break;
+        case "ore": sfx("ore"); floater(ev.x, floorY(ev.floor) - 96, "+" + ev.n + " " + E.ORES[ev.ore].name, E.ORES[ev.ore].glow); break;
+        case "earn": sfx("coin"); floater(ev.x || state.player.x, (ev.y || state.player.y) - 110, ev.label); break;
+        case "vein": sfx("vein"); toast("✨ Vein discovered! Your miners can work it now."); break;
+        case "prospect": sfx("prospect"); toast(ev.n > 0 ? "🔍 " + ev.n + " vein(s) revealed nearby!" : "🔍 Nothing here — try deeper or further along."); break;
+        case "bag-full": toast("🎒 Pack full! Ore spilled into a pile — load the cart."); break;
+        case "deposit": sfx("cart"); toast("🛒 Loaded " + ev.n + " ore into the cart."); break;
+        case "cart-send": sfx("cart"); break;
+        case "cart-arrive": sfx("cart"); floater(ev.x, ev.y - 120, "🛒 +" + ev.n + " ore to yard", "#4fd8c4"); break;
+        case "lift-call": case "lift-ride": sfx("lift"); break;
+        case "mission":
+          sfx("mission"); haptic(60);
+          toast("🏆 Mission complete: " + ev.name + " (+$" + ev.reward + ")", 3600);
+          burst(state.player.x, state.player.y - 80, "#ffd75e", 42, 240, 1.1);
+          passportSubmit(ev);
+          break;
+        case "cavein-warn": sfx("rumble"); if (state.player.floor === ev.floor) toast("⚠️ Cave-in coming — move away from the dust!"); break;
+        case "cavein-fall": sfx("crash"); if (state.settings.shake) shake = Math.max(shake, 9); break;
+        case "cavein-hit": haptic(120); toast("💥 Knocked back by falling rock! (Gold in the rubble…)"); break;
+        case "repair": sfx("repair"); toast("🔨 Pick repaired for $" + ev.cost + "."); break;
+        case "too-hard": sfx("error"); toast("🪨 " + E.ORES[ev.ore].name + " is too hard — upgrade your pickaxe."); break;
+        case "nothing-to-sell": toast("Nothing to sell yet — mine some ore first."); break;
+        case "cant-afford": sfx("error"); toast("Not enough coins."); break;
+        case "worker-recover": toast("🧭 " + ev.name + " got unstuck and is back to work."); break;
+        case "ingot": floater(ev.x, ev.y - 130, "🔥 ingots!", "#ffb14d"); break;
+      }
+    });
+  }
+  function passportSubmit(ev) {
+    try {
+      if (window.ArcadePassport && ArcadePassport.submitResult) {
+        ArcadePassport.submitResult({ game: "motherlode-mine", score: Math.floor(state.totalEarned),
+          medal: state.mission >= 12 ? "gold" : state.mission >= 8 ? "silver" : state.mission >= 4 ? "bronze" : null,
+          completed: state.mission >= 12 });
+      }
+    } catch (e) { /* passport optional */ }
+  }
+
+  /* ---------- HUD ---------- */
+  var el = {};
+  ["coins", "backpack", "stock", "quest", "depth", "hint", "btnSellMode"].forEach(function (id) {
+    el[id] = document.getElementById(id);
+  });
+  function fmt(n) {
+    n = Math.floor(n);
+    if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
+    if (n >= 1e4) return "$" + (n / 1e3).toFixed(1) + "k";
+    return "$" + n.toLocaleString("en-US");
+  }
+  var SELL_MODES = [["best", "💰 Best price"], ["raw", "💰 Sell raw"], ["crushed", "💰 Sell crushed"], ["ingots", "💰 Sell ingots"]];
+  function refreshHUD() {
+    var d = E.derived(state), p = state.player;
+    el.coins.textContent = "🪙 " + fmt(state.money);
+    el.backpack.textContent = "🎒 " + E.bagCount(p.bag) + "/" + d.bagCap;
+    el.stock.textContent = "🪨 " + E.bagCount(state.stockpile) + " · 🧱 " + E.bagCount(state.crushed) + " · 🔥 " + E.bagCount(state.ingots);
+    var mode = SELL_MODES.filter(function (m) { return m[0] === state.sellMode; })[0] || SELL_MODES[0];
+    el.btnSellMode.textContent = mode[1];
+    var m = E.MISSIONS[state.mission];
+    if (m) {
+      var cur = E.missionMetric(state, m.metric);
+      var pct = Math.min(100, Math.floor(cur / m.target * 100));
+      el.quest.innerHTML = "🏆 <b>" + m.name + "</b> — " + m.text +
+        " (" + Math.min(cur, m.target).toLocaleString() + "/" + m.target.toLocaleString() + ")" +
+        "<div class='bar'><i style='width:" + pct + "%'></i></div>";
+    } else el.quest.innerHTML = "👑 <b>Motherlode Restored</b> — the mine is yours.";
+    var zone = E.floorById(p.floor).zone;
+    el.depth.innerHTML = "<b>" + E.ZONES[zone].name + "</b><br>" + E.ZONES[zone].depth + " m" +
+      (state.resting ? "<br>😴 crew resting — Crew → Emergency sell!" : "") +
+        (state.bailoutDebt > 0 ? "<br>🏦 bail-out debt $" + Math.round(state.bailoutDebt) : "");
+    var act = E.contextAction(state);
+    var parts = act.label.split(" ");
+    btnAction.innerHTML = parts[0] + "<span>" + parts.slice(1).join(" ") + "</span>";
+    var hint = E.tutorialHint(state);
+    el.hint.textContent = hint.text;
+    el.hint.classList.remove("hidden");
+  }
+  el.btnSellMode.addEventListener("click", function () {
+    var i = SELL_MODES.findIndex(function (m) { return m[0] === state.sellMode; });
+    state.sellMode = SELL_MODES[(i + 1) % SELL_MODES.length][0];
+    refreshHUD();
+    toast("Sell mode: " + state.sellMode + " (prices ×" + E.derived(state).priceMult.toFixed(2) + ")");
+  });
+
+  /* ---------- panels ---------- */
+  var sheet = document.getElementById("sheet"), sheetTitle = document.getElementById("sheetTitle"),
+      sheetBody = document.getElementById("sheetBody"), openPanel = null;
+  function row(icon, name, lvl, desc, btnLabel, disabled, onclick, btnClass) {
+    var div = document.createElement("div"); div.className = "row";
+    div.innerHTML = "<div class='ic'>" + icon + "</div><div class='grow'><div class='name'>" + name +
+      "</div>" + (lvl ? "<div class='lvl'>" + lvl + "</div>" : "") +
+      "<div class='desc'>" + desc + "</div></div>";
+    var b = document.createElement("button");
+    b.className = "buy" + (btnClass ? " " + btnClass : "");
+    b.innerHTML = btnLabel; b.disabled = !!disabled;
+    b.addEventListener("click", function () { onclick(); });
+    div.appendChild(b);
+    return div;
+  }
+  function note(html) {
+    var div = document.createElement("div"); div.className = "note"; div.innerHTML = html; return div;
+  }
+  function afterBuy(msg) { sfx("buy"); haptic(25); if (msg) toast(msg); refreshHUD(); renderPanel(openPanel); saveGame(); }
+  function renderPanel(name) {
+    openPanel = name;
+    sheetBody.innerHTML = "";
+    var d = E.derived(state);
+    if (name === "build") {
+      sheetTitle.textContent = "🏗️ Build";
+      Object.keys(E.BUILDS).forEach(function (key) {
+        var b = E.BUILDS[key], built = state.builds[key];
+        sheetBody.appendChild(row(b.icon, b.name, built ? "BUILT" : "", b.desc,
+          built ? "✓ Built" : fmt(b.cost), built || state.money < b.cost,
+          function () { if (E.build(state, key)) afterBuy(b.icon + " " + b.name + " built!"); },
+          built ? "max" : ""));
+      });
+      var ms = E.machineStatus(state);
+      sheetBody.appendChild(note("Crusher: <b>" + ms.crusher + "</b> · Smelter: <b>" + ms.smelter + "</b>" +
+        (ms.staffed ? " · operator on duty ⚙️" : " · no operator (machines at 40%)")));
+    } else if (name === "upgrades") {
+      sheetTitle.textContent = "⬆️ Upgrades";
+      Object.keys(E.UPGRADES).forEach(function (key) {
+        var u = E.UPGRADES[key], lvl = state.upgrades[key], cost = E.upgradeCost(state, key);
+        var tierName = u.tiers ? " · " + u.tiers[lvl] : "";
+        sheetBody.appendChild(row(u.icon, u.name, "LEVEL " + lvl + "/" + u.max + tierName, u.desc,
+          cost === null ? "MAX" : fmt(cost), cost === null || state.money < cost,
+          function () { if (E.buyUpgrade(state, key)) afterBuy(u.icon + " " + u.name + " upgraded!"); },
+          cost === null ? "max" : ""));
+      });
+      sheetBody.appendChild(note("Pick wear: <b>" + state.player.pickWear + "/" + d.pickDurability +
+        "</b> — repair at the surface anvil. Pack " + d.bagCap + " · cart " + d.cartCap +
+        " · yard " + d.storeCap + " · crew beds " + d.crewCap));
+    } else if (name === "crew") {
+      sheetTitle.textContent = "👷 Crew (" + state.workers.length + "/" + d.crewCap + ")";
+      E.ROLE_IDS.forEach(function (role) {
+        var r = E.ROLES[role], cost = E.hireCost(state, role);
+        var n = state.workers.filter(function (w) { return w.role === role; }).length;
+        sheetBody.appendChild(row(r.icon, r.name + " ×" + n, "WAGE $" + r.wage + "/min",
+          r.desc, "Hire " + fmt(cost),
+          state.money < cost || state.workers.length >= d.crewCap,
+          function () { if (E.hire(state, role)) afterBuy(r.icon + " " + r.name + " hired!"); }));
+      });
+      sheetBody.appendChild(note("Wages total <b>" + fmt(E.wagePerMin(state)) + "/min</b>" +
+        (state.throttleT > 0 ? " (throttled half, " + Math.ceil(state.throttleT) + "s)" : "") + ". " +
+        "Empty treasury = crew rests — recover in one tap below. New hires train 55%→100% over 3 min. Miners only work <b>discovered</b> veins — prospect for them!"));
+      if (state.resting || state.money < 100) {
+        sheetBody.appendChild(row("🆘", "Emergency sell / bail-out", "ONE TAP",
+          "Sell all stored ore/crushed/ingots/piles/cart cargo now; town advance tops treasury to $100 as a repayable loan (half of earnings repay); wages halve for 2 min. Crew restarts immediately.",
+          "RECOVER", false, function () {
+            var rec = E.emergencySell(state, []);
+            saveGame(); renderPanel("crew");
+            toast("🆘 Recovered! Sold $" + rec.proceeds + (rec.advance ? " + advance $" + rec.advance + " (debt $" + rec.debt + ")" : "") + ". Crew back to work.");
+          }));
+      }
+      state.workers.forEach(function (w) {
+        sheetBody.appendChild(row(E.ROLES[w.role].icon, w.name + " · " + E.ROLES[w.role].name,
+          E.workerStatus(w).toUpperCase(),
+          E.ZONES[E.floorById(w.floor).zone].name + " · carrying " + E.bagCount(w.bag) + " ore" +
+          (E.workerEfficiency(w) < 1 ? " · 🎓 training " + Math.round(E.workerEfficiency(w) * 100) + "%" : ""),
+          "—", true, function () {}));
+      });
+      var ledger = state.ledger.slice(-8).reverse().map(function (l) {
+        return (l.delta >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(l.delta)) + " " + l.reason;
+      }).join("<br>");
+      if (ledger) sheetBody.appendChild(note("<b>Ledger</b><br>" + ledger));
+    } else if (name === "missions") {
+      sheetTitle.textContent = "🏆 Restoration Missions";
+      E.MISSIONS.forEach(function (m, i) {
+        var done = state.claimedMissions.indexOf(m.id) >= 0;
+        var cur = E.missionMetric(state, m.metric);
+        var div = row(done ? "✅" : (i === state.mission ? "🎯" : "🔒"), m.name,
+          done ? "COMPLETE" : Math.min(cur, m.target).toLocaleString() + "/" + m.target.toLocaleString(),
+          m.text + " · reward " + fmt(m.reward), done ? "✓" : fmt(m.reward), true, function () {},
+          done ? "max" : "");
+        if (done) div.classList.add("questRow", "done");
+        sheetBody.appendChild(div);
+      });
+    } else if (name === "addons") {
+      sheetTitle.textContent = "🎁 Add-ons (earned coins only)";
+      Object.keys(E.ADDONS).forEach(function (key) {
+        var a = E.ADDONS[key], lvl = state.addons[key], cost = E.addonCost(state, key);
+        sheetBody.appendChild(row(a.icon, a.name, "LEVEL " + lvl + "/" + a.max, a.desc,
+          cost === null ? "MAX" : fmt(cost), cost === null || state.money < cost,
+          function () { if (E.buyAddon(state, key)) afterBuy(a.icon + " " + a.name + "!"); },
+          cost === null ? "max" : ""));
+      });
+      sheetBody.appendChild(note("Sale prices currently <b>×" + d.priceMult.toFixed(2) + "</b>" +
+        (d.priceMultCapped ? " (raw ×" + d.priceMultRaw.toFixed(2) + " — <b>hard-capped ×" + d.priceMultCap + "</b>)" : " (cap ×" + d.priceMultCap + ")") +
+        " — contracts affect prices only, never yields, rates or wages."));
+    }
+  }
+  document.querySelectorAll("#dock button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      audio();
+      renderPanel(b.getAttribute("data-panel"));
+      sheet.classList.remove("hidden");
+    });
+  });
+  document.getElementById("btnCloseSheet").addEventListener("click", function () {
+    sheet.classList.add("hidden"); openPanel = null;
+  });
+  sheet.addEventListener("click", function (e) {
+    if (e.target === sheet) { sheet.classList.add("hidden"); openPanel = null; }
+  });
+
+  /* ---------- rendering ---------- */
+  var cam = { x: 1000, y: 260 };
+  var ZONE_ROCK = ["#2a3049", "#33302e", "#3a2c26", "#241d33"];
+  var ZONE_WALL = ["#1b2036", "#262220", "#2c2019", "#171226"];
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function label(text, x, y, color, size) {
+    ctx.font = "800 " + (size || 13) + "px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(5,6,16,.75)";
+    var w = ctx.measureText(text).width + 14;
+    rr(x - w / 2, y - 14, w, 21, 8); ctx.fill();
+    ctx.fillStyle = color || "#f3ead2";
+    ctx.fillText(text, x, y + 1);
+  }
+  function drawPerson(x, y, face, coat, swingT, moving, lampOn) {
+    // y = feet. ~54px tall miner with helmet lamp + pick.
+    var bob = moving ? Math.abs(Math.sin(state.time * 11 + x * 0.05)) * 3 : Math.sin(state.time * 2 + x) * 0.8;
+    var hipY = y - 24 - bob, shY = y - 42 - bob;
+    ctx.strokeStyle = "#20242e"; ctx.lineWidth = 7; ctx.lineCap = "round";
+    var step = moving ? Math.sin(state.time * 11 + x * 0.05) * 9 : 3;
+    ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x + step, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x - step, y); ctx.stroke();
+    ctx.strokeStyle = coat; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x, shY); ctx.stroke();
+    // arm + pick (swing arc when swingT>0)
+    var swing = swingT > 0 ? Math.sin((0.42 - swingT) / 0.42 * Math.PI) : 0;
+    var handX = x + face * (12 + swing * 16), handY = shY + 8 - swing * 20;
+    ctx.strokeStyle = coat; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x, shY + 3); ctx.lineTo(handX, handY); ctx.stroke();
+    ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 4;
+    var pickA = face * (0.7 - swing * 1.5);
+    ctx.beginPath(); ctx.moveTo(handX, handY);
+    ctx.lineTo(handX + Math.sin(pickA) * 26, handY - Math.cos(pickA) * 26); ctx.stroke();
+    ctx.strokeStyle = "#c8ccd6"; ctx.lineWidth = 4;
+    var tipX = handX + Math.sin(pickA) * 26, tipY = handY - Math.cos(pickA) * 26;
+    ctx.beginPath(); ctx.moveTo(tipX - 12, tipY - 4); ctx.quadraticCurveTo(tipX, tipY - 12, tipX + 13, tipY + 2); ctx.stroke();
+    // head + helmet
+    ctx.fillStyle = "#e8b98a";
+    ctx.beginPath(); ctx.arc(x, shY - 9, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f2b01e";
+    ctx.beginPath(); ctx.arc(x, shY - 11, 10.5, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - 12, shY - 12, 24, 3.5);
+    if (lampOn) {
+      ctx.fillStyle = "#fff3b0";
+      ctx.beginPath(); ctx.arc(x + face * 8, shY - 13, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+    // shadow
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    ctx.beginPath(); ctx.ellipse(x, y + 3, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  function drawBuilding(x, y, w, h, wall, roof, sign) {
+    ctx.fillStyle = wall; ctx.fillRect(x - w / 2, y - h, w, h);
+    ctx.fillStyle = roof;
+    ctx.beginPath(); ctx.moveTo(x - w / 2 - 10, y - h); ctx.lineTo(x, y - h - 30); ctx.lineTo(x + w / 2 + 10, y - h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,214,110,.9)";
+    ctx.fillRect(x - w / 4 - 9, y - h + 22, 18, 20); ctx.fillRect(x + w / 4 - 9, y - h + 22, 18, 20);
+    ctx.fillStyle = "#241a10"; ctx.fillRect(x - 13, y - 44, 26, 44);
+    if (sign) label(sign, x, y - h - 42, "#ffd75e", 13);
+  }
+  function drawMachine(x, y, kind, built, stall) {
+    if (!built) {
+      ctx.strokeStyle = "rgba(212,175,55,.55)"; ctx.setLineDash([7, 7]); ctx.lineWidth = 2;
+      ctx.strokeRect(x - 62, y - 86, 124, 86); ctx.setLineDash([]);
+      label(kind === "crusher" ? "🪨 Crusher plot" : "🔥 Smelter plot", x, y - 100, "#cbbd8f", 12);
+      return;
+    }
+    var running = stall === "running" || stall === "running-slow";
+    ctx.fillStyle = kind === "crusher" ? "#4a4f5e" : "#5e3a2e";
+    rr(x - 62, y - 92, 124, 92, 10); ctx.fill();
+    ctx.fillStyle = "#2b2f3a"; ctx.fillRect(x - 46, y - 128, 34, 40); // hopper/chimney
+    if (kind === "smelter") {
+      var flick = 0.7 + Math.sin(state.time * 13 + x) * 0.3;
+      var g = ctx.createRadialGradient(x, y - 40, 4, x, y - 40, 58);
+      g.addColorStop(0, "rgba(255,170,60," + (running ? 0.85 * flick : 0.25) + ")");
+      g.addColorStop(1, "rgba(255,90,20,0)");
+      ctx.fillStyle = g; ctx.fillRect(x - 62, y - 100, 124, 100);
+      ctx.fillStyle = running ? "#ffb14d" : "#6e4a33";
+      rr(x - 30, y - 58, 60, 34, 8); ctx.fill();
+      if (running && Math.random() < 0.25)
+        particles.push({ x: x - 29, y: y - 132, vx: 8 + Math.random() * 14, vy: -46 - Math.random() * 30,
+                         life: 1.6, t: 0, color: "rgba(200,200,215,.5)", size: 5 + Math.random() * 6, grav: -26 });
+    } else {
+      ctx.fillStyle = "#6b7285";
+      ctx.save(); ctx.translate(x, y - 44); ctx.rotate(running ? state.time * 2.4 : 0.4);
+      for (var i = 0; i < 6; i++) { ctx.rotate(Math.PI / 3); ctx.fillRect(-6, -30, 12, 30); }
+      ctx.restore();
+      ctx.fillStyle = "#2b2f3a"; ctx.beginPath(); ctx.arc(x, y - 44, 11, 0, Math.PI * 2); ctx.fill();
+    }
+    label((kind === "crusher" ? "🪨 Crusher" : "🔥 Smelter") + (running ? "" : " · " + stall),
+          x, y - 142, running ? "#9fe870" : "#ffb14d", 12);
+  }
+  function draw() {
+    var p = state.player, d = E.derived(state);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // camera follow with lead + shake
+    var tx = p.x + p.face * 60, ty = p.y - 60;
+    cam.x += (tx - cam.x) * 0.08; cam.y += (ty - cam.y) * 0.08;
+    var scale = Math.max(0.62, Math.min(1.05, W / 760));
+    var shx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    var shy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    shake = Math.max(0, shake - 0.5);
+    function SX(x) { return (x - cam.x) * scale + W / 2 + shx; }
+    function SY(y) { return (y - cam.y) * scale + H / 2 + shy; }
+    var viewL = cam.x - W / 2 / scale - 80, viewR = cam.x + W / 2 / scale + 80;
+    var viewT = cam.y - H / 2 / scale - 80, viewB = cam.y + H / 2 / scale + 80;
+
+    // sky (surface) with day cycle
+    var day = 0.5 + 0.5 * Math.sin((state.dayT - 0.25) * Math.PI * 2);
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, day > 0.5 ? "#7fb2e8" : "#141a38");
+    sky.addColorStop(0.55, day > 0.5 ? "#cfe5f7" : "#232a52");
+    sky.addColorStop(1, "#0d1020");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    if (viewT < 300) {
+      // stars / sun / moon / hills
+      ctx.fillStyle = "rgba(255,255,255," + (0.75 * (1 - day)) + ")";
+      for (var si = 0; si < 70; si++) {
+        var sx = (si * 173.3) % W, sy = (si * 97.7) % (H * 0.45);
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+      var sunX = W * (0.15 + state.dayT * 0.7), sunY = H * 0.34 - Math.sin(state.dayT * Math.PI) * H * 0.24;
+      ctx.fillStyle = day > 0.35 ? "#ffd94d" : "#e8ecf7";
+      ctx.beginPath(); ctx.arc(sunX, Math.max(46, sunY), day > 0.35 ? 26 : 19, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(38,52,84,.85)";
+      ctx.beginPath(); ctx.moveTo(0, SY(260));
+      for (var hx = 0; hx <= W; hx += 60) ctx.lineTo(hx, SY(260) - 70 - Math.sin((hx + cam.x * 0.3) * 0.008) * 46);
+      ctx.lineTo(W, SY(260)); ctx.closePath(); ctx.fill();
+    }
+    // underground rock body
+    if (viewB > 260) {
+      E.FLOORS.forEach(function (f) {
+        if (f.zone === 0) return;
+        var top = f.y - 210, bot = f.y + 70;
+        if (bot < viewT || top > viewB) return;
+        ctx.fillStyle = ZONE_WALL[f.zone];
+        ctx.fillRect(SX(120), SY(top), (2480 - 120) * scale, (bot - top) * scale);
+        // strata lines
+        ctx.strokeStyle = "rgba(255,255,255,.045)"; ctx.lineWidth = 7;
+        for (var ly = top + 34; ly < bot; ly += 44) {
+          ctx.beginPath(); ctx.moveTo(SX(120), SY(ly));
+          for (var lx = 120; lx <= 2480; lx += 160) ctx.lineTo(SX(lx), SY(ly + Math.sin(lx * 0.01 + f.zone) * 7));
+          ctx.stroke();
+        }
+        // gallery air space + timber supports
+        ctx.fillStyle = "rgba(10,10,18,.55)";
+        ctx.fillRect(SX(f.x0), SY(f.y - 150), (f.x1 - f.x0) * scale, 150 * scale);
+        ctx.fillStyle = "#5d4023";
+        for (var bx = f.x0 + 130; bx < f.x1; bx += 330) {
+          if (bx < viewL || bx > viewR) continue;
+          ctx.fillRect(SX(bx) - 6 * scale, SY(f.y - 148), 12 * scale, 148 * scale);
+          ctx.fillRect(SX(bx) - 34 * scale, SY(f.y - 152), 68 * scale, 11 * scale);
+        }
+        // zone sign
+        if (f.id === "z1a" || f.id === "z2a" || f.id === "z3a")
+          label("⛏️ " + E.ZONES[f.zone].name + " · " + E.ZONES[f.zone].depth + "m", SX(980), SY(f.y - 168), "#ffd75e", 14);
+      });
+    }
+    // shaft
+    ctx.fillStyle = "rgba(8,8,16,.8)";
+    ctx.fillRect(SX(E.WORLD.shaftX - 52), SY(150), 104 * scale, (2260 - 150) * scale);
+    ctx.strokeStyle = "#6e5636"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX - 52), SY(150)); ctx.lineTo(SX(E.WORLD.shaftX - 52), SY(2260)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX + 52), SY(150)); ctx.lineTo(SX(E.WORLD.shaftX + 52), SY(2260)); ctx.stroke();
+    // lift cage + cable
+    var liftY = state.lift.y;
+    ctx.strokeStyle = "rgba(220,220,235,.6)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX), SY(120)); ctx.lineTo(SX(E.WORLD.shaftX), SY(liftY - 118)); ctx.stroke();
+    ctx.strokeStyle = "#c9a227"; ctx.lineWidth = 4;
+    ctx.strokeRect(SX(E.WORLD.shaftX - 46), SY(liftY - 118), 92 * scale, 118 * scale);
+    ctx.fillStyle = "#3d3423"; ctx.fillRect(SX(E.WORLD.shaftX - 46), SY(liftY - 8), 92 * scale, 8 * scale);
+    label("🛗 Lift", SX(E.WORLD.shaftX), SY(liftY - 132), "#ffd75e", 12);
+    // headframe
+    ctx.strokeStyle = "#5d4023"; ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(SX(E.WORLD.shaftX - 90), SY(260)); ctx.lineTo(SX(E.WORLD.shaftX), SY(96));
+    ctx.lineTo(SX(E.WORLD.shaftX + 90), SY(260)); ctx.stroke();
+    ctx.fillStyle = "#c9a227"; ctx.beginPath(); ctx.arc(SX(E.WORLD.shaftX), SY(96), 13 * scale, 0, Math.PI * 2); ctx.fill();
+    // ladders
+    E.LADDERS.forEach(function (l) {
+      var ya = E.floorById(l.a).y, yb = E.floorById(l.b).y;
+      if (yb < viewT || ya > viewB) return;
+      ctx.strokeStyle = "#a8793c"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(SX(l.x - 14), SY(ya)); ctx.lineTo(SX(l.x - 14), SY(yb)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(SX(l.x + 14), SY(ya)); ctx.lineTo(SX(l.x + 14), SY(yb)); ctx.stroke();
+      ctx.lineWidth = 3;
+      for (var ry = ya + 22; ry < yb; ry += 30) {
+        ctx.beginPath(); ctx.moveTo(SX(l.x - 14), SY(ry)); ctx.lineTo(SX(l.x + 14), SY(ry)); ctx.stroke();
+      }
+    });
+    // floors / ground
+    E.FLOORS.forEach(function (f) {
+      if (f.y < viewT - 60 || f.y > viewB + 60) return;
+      ctx.fillStyle = f.zone === 0 ? (day > 0.4 ? "#4d7a3a" : "#2c4a2e") : ZONE_ROCK[f.zone];
+      ctx.fillRect(SX(f.x0 - 40), SY(f.y), (f.x1 - f.x0 + 80) * scale, (f.zone === 0 ? 26 : 46) * scale);
+      ctx.fillStyle = f.zone === 0 ? "#6da354" : "#57504a";
+      ctx.fillRect(SX(f.x0 - 40), SY(f.y), (f.x1 - f.x0 + 80) * scale, 6 * scale);
+      if (f.zone > 0) { // rails
+        ctx.strokeStyle = "#8b93a7"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(SX(f.x0), SY(f.y - 4)); ctx.lineTo(SX(f.x1), SY(f.y - 4)); ctx.stroke();
+        ctx.fillStyle = "#4a3620";
+        for (var tx2 = f.x0 + 20; tx2 < f.x1; tx2 += 56) ctx.fillRect(SX(tx2), SY(f.y - 3), 22 * scale, 4 * scale);
+      }
+    });
+    // surface buildings + stations
+    if (viewT < 420) {
+      drawBuilding(SX(E.BUNK_X), SY(260), 190, 104, "#6e5136", "#43301e", "🛏️ Bunkhouse");
+      drawBuilding(SX(2300), SY(260), 170, 92, "#54456e", "#33284a", state.builds.assay ? "🔍 Assay" : "🔍 Assay plot");
+      // anvil
+      ctx.fillStyle = "#3a3f4a"; rr(SX(E.ANVIL_X) - 30, SY(260) - 34, 60, 34, 6); ctx.fill();
+      label("🔨 Anvil", SX(E.ANVIL_X), SY(260) - 52, "#c8ccd6", 12);
+      // sell yard + stockpile visual
+      ctx.fillStyle = "#7a5c2e"; ctx.fillRect(SX(E.SELL_X) - 90, SY(260) - 10, 180, 10);
+      var pileN = Math.min(26, E.bagCount(state.stockpile));
+      for (var pi = 0; pi < pileN; pi++) {
+        ctx.fillStyle = ["#3a3f4a", "#9a5a3c", "#b87333", "#d4a017"][pi % 4];
+        ctx.beginPath();
+        ctx.arc(SX(E.SELL_X) - 70 + (pi % 9) * 17, SY(260) - 16 - Math.floor(pi / 9) * 14, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      label("💰 Ore Yard · SELL", SX(E.SELL_X), SY(260) - 84, "#9fe870", 13);
+      var ms = E.machineStatus(state);
+      drawMachine(SX(E.CRUSHER_X), SY(260), "crusher", state.builds.crusher, ms.crusher);
+      drawMachine(SX(E.SMELTER_X), SY(260), "smelter", state.builds.smelter, ms.smelter);
+      if (state.addons.festival) {
+        for (var li = 0; li < 14; li++) {
+          var lx2 = 200 + li * 165, ly2 = 150 + Math.sin(li * 2.1) * 16;
+          ctx.fillStyle = ["#ffd75e", "#ff8a5c", "#4fd8c4", "#c9a7ff"][li % 4];
+          ctx.beginPath(); ctx.arc(SX(lx2), SY(ly2), 6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    // ore nodes
+    state.nodes.forEach(function (n) {
+      var fy = E.floorById(n.floor).y;
+      if (n.x < viewL || n.x > viewR || fy < viewT || fy > viewB) return;
+      var ore = E.ORES[n.ore];
+      if (n.amount <= 0) {
+        ctx.fillStyle = "rgba(90,84,78,.5)";
+        ctx.beginPath(); ctx.ellipse(SX(n.x), SY(fy) - 8, 30 * scale, 12 * scale, 0, 0, Math.PI * 2); ctx.fill();
+        return;
+      }
+      var frac = n.amount / n.maxAmount;
+      var hgt = (46 + frac * 52) * scale;
+      ctx.fillStyle = "#45403c";
+      ctx.beginPath();
+      ctx.moveTo(SX(n.x) - 40 * scale, SY(fy));
+      ctx.lineTo(SX(n.x) - 18 * scale, SY(fy) - hgt);
+      ctx.lineTo(SX(n.x) + 16 * scale, SY(fy) - hgt * 0.86);
+      ctx.lineTo(SX(n.x) + 40 * scale, SY(fy));
+      ctx.closePath(); ctx.fill();
+      // ore crystals (faint until discovered, then glowing + labelled)
+      var sparkle = n.discovered ? 1 : 0.35 + 0.3 * Math.sin(state.time * 3 + n.id * 2.4);
+      ctx.globalAlpha = Math.max(0.15, sparkle);
+      ctx.fillStyle = ore.glow;
+      for (var ci = 0; ci < 5; ci++) {
+        var cx2 = SX(n.x) + Math.sin(n.id * 7 + ci * 2.2) * 22 * scale;
+        var cy2 = SY(fy) - (14 + ((ci * 23 + n.id * 11) % 52) * frac) * scale;
+        ctx.save(); ctx.translate(cx2, cy2); ctx.rotate(0.6);
+        ctx.fillRect(-4.5 * scale, -8 * scale, 9 * scale, 16 * scale);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+      if (n.discovered && Math.abs(n.x - p.x) < 460 && n.floor === p.floor)
+        label(ore.name + " · " + n.amount, SX(n.x), SY(fy) - hgt - 16, ore.glow, 12);
+      if (n.claimedBy !== null) label("⛏️", SX(n.x), SY(fy) - hgt - 38, "#fff", 13);
+    });
+    // gas pockets zone 2
+    if (E.floorById(p.floor).zone === 2 || viewB > 1100) {
+      ["z2a", "z2b"].forEach(function (fid) {
+        var fy = E.floorById(fid).y;
+        if (fy < viewT || fy > viewB) return;
+        for (var gx = 800; gx < 2300; gx += 180) {
+          if (!E.gasAt(state, gx, fid)) continue;
+          var gg = ctx.createRadialGradient(SX(gx), SY(fy - 50), 6, SX(gx), SY(fy - 50), 95 * scale);
+          gg.addColorStop(0, "rgba(120,230,140,.4)"); gg.addColorStop(1, "rgba(120,230,140,0)");
+          ctx.fillStyle = gg;
+          ctx.beginPath(); ctx.arc(SX(gx), SY(fy - 50), 95 * scale, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+    }
+    // cave-in warning / rubble
+    if (state.cavein) {
+      var cfy = E.floorById(state.cavein.floor).y;
+      if (state.cavein.phase === "warn") {
+        ctx.fillStyle = "rgba(255,80,60," + (0.16 + 0.12 * Math.sin(state.time * 14)) + ")";
+        ctx.fillRect(SX(state.cavein.x - 110), SY(cfy - 150), 220 * scale, 150 * scale);
+        label("⚠️ CAVE-IN!", SX(state.cavein.x), SY(cfy - 168), "#ff8a7a", 15);
+      }
+    }
+    // piles
+    state.piles.forEach(function (pl) {
+      var fy = E.floorById(pl.floor).y;
+      if (pl.x < viewL || pl.x > viewR || fy < viewT || fy > viewB) return;
+      var n = E.bagCount(pl.bag);
+      ctx.fillStyle = "#5a4a38";
+      ctx.beginPath(); ctx.ellipse(SX(pl.x), SY(fy) - 7, Math.min(44, 16 + n * 2) * scale, 13 * scale, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffd75e";
+      for (var i = 0; i < Math.min(7, n); i++) {
+        ctx.beginPath(); ctx.arc(SX(pl.x) - 20 + i * 7, SY(fy) - 14 - (i % 3) * 6, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      label("🪨 " + n, SX(pl.x), SY(fy) - 44, "#e8dcbb", 11);
+    });
+    // carts
+    Object.keys(state.carts).forEach(function (fid) {
+      var cart = state.carts[fid];
+      if (cart.x < viewL || cart.x > viewR || cart.y < viewT || cart.y > viewB) return;
+      var cx3 = SX(cart.x), cy3 = SY(cart.y);
+      ctx.fillStyle = "#6e3b2a";
+      ctx.beginPath();
+      ctx.moveTo(cx3 - 42 * scale, cy3 - 44 * scale); ctx.lineTo(cx3 + 42 * scale, cy3 - 44 * scale);
+      ctx.lineTo(cx3 + 32 * scale, cy3 - 12 * scale); ctx.lineTo(cx3 - 32 * scale, cy3 - 12 * scale);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#c9a227"; ctx.lineWidth = 3;
+      ctx.strokeRect(cx3 - 42 * scale, cy3 - 48 * scale, 84 * scale, 7 * scale);
+      var load = E.bagCount(cart.cargo), cap = d.cartCap;
+      ctx.fillStyle = "#3a3f4a";
+      var lh = Math.min(1, load / cap) * 30 * scale;
+      if (lh > 2) ctx.fillRect(cx3 - 36 * scale, cy3 - 44 * scale - lh + 8 * scale, 72 * scale, lh);
+      ctx.fillStyle = "#22242e";
+      [-26, 26].forEach(function (off) {
+        ctx.beginPath(); ctx.arc(cx3 + off * scale, cy3 - 7 * scale, 9 * scale, 0, Math.PI * 2); ctx.fill();
+      });
+      label("🛒 " + load + "/" + cap, cx3, cy3 - 92 * scale, load >= cap ? "#9fe870" : "#e8dcbb", 12);
+    });
+    // tutorial target ring
+    var hint = E.tutorialHint(state);
+    if (hint.floor === p.floor || hint.floor === "surface") {
+      var hy = E.floorById(hint.floor).y;
+      if (Math.abs(hint.x - p.x) > 130) {
+        var dir = hint.x > p.x ? 1 : -1;
+        label(dir > 0 ? "➡️" : "⬅️", SX(p.x + dir * 130), SY(p.y - 130), "#ffd75e", 20);
+      } else {
+        ctx.strokeStyle = "rgba(255,215,94," + (0.6 + 0.4 * Math.sin(state.time * 5)) + ")";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(SX(hint.x), SY(hy) - 4, 58 * scale, 15 * scale, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    // workers
+    state.workers.forEach(function (w) {
+      if (w.x < viewL || w.x > viewR || w.y < viewT || w.y > viewB) return;
+      var moving = ["goto", "collect", "haul", "deposit"].indexOf(w.state) >= 0;
+      drawPerson(SX(w.x), SY(w.y), w.face, E.ROLES[w.role].color, w.state === "mine" ? (0.42 - (w.swingT % 0.42)) : 0, moving, E.floorById(w.floor).zone > 0);
+      label(E.ROLES[w.role].icon + " " + w.name, SX(w.x), SY(w.y) - 86 * scale, "#fff", 11);
+      if (E.bagCount(w.bag) > 0) label("🎒" + E.bagCount(w.bag), SX(w.x), SY(w.y) - 106 * scale, "#4fd8c4", 11);
+    });
+    // player
+    var pMoving = Math.abs(input.x) > 0.1 || Math.abs(keyInput().x) > 0;
+    drawPerson(SX(p.x), SY(p.y), p.face, "#2e6fd8", p.swingT, pMoving && !p.onLift, E.floorById(p.floor).zone > 0);
+    label("⭐ You", SX(p.x), SY(p.y) - 92 * scale, "#ffd75e", 12);
+    if (p.stunT > 0) label("💫", SX(p.x), SY(p.y) - 116 * scale, "#fff", 16);
+    // particles + floaters
+    particles.forEach(function (pt) {
+      ctx.globalAlpha = Math.max(0, 1 - pt.t / pt.life);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(SX(pt.x), SY(pt.y), pt.size * scale, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    floaters.forEach(function (fl) {
+      ctx.globalAlpha = Math.max(0, 1 - fl.t / 1.5);
+      label(fl.text, SX(fl.x), SY(fl.y - fl.t * 44), fl.color, 15);
+    });
+    ctx.globalAlpha = 1;
+    // darkness underground: headlamp cone + gallery lamps
+    var zone = E.floorById(p.floor).zone;
+    if (zone > 0) {
+      var dark = document.createElement("canvas");
+      dark.width = Math.max(2, W >> 1); dark.height = Math.max(2, H >> 1);
+      var dc = dark.getContext("2d");
+      dc.fillStyle = "rgba(4,4,12," + (zone === 1 ? 0.42 : zone === 2 ? 0.62 : 0.78) + ")";
+      dc.fillRect(0, 0, dark.width, dark.height);
+      dc.globalCompositeOperation = "destination-out";
+      function cut(x, y, r) {
+        var g = dc.createRadialGradient(x / 2, y / 2, 4, x / 2, y / 2, r / 2);
+        g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)");
+        dc.fillStyle = g;
+        dc.beginPath(); dc.arc(x / 2, y / 2, r / 2, 0, Math.PI * 2); dc.fill();
+      }
+      cut(SX(p.x), SY(p.y - 40), d.lampRadius * scale * 1.6);
+      state.workers.forEach(function (w) {
+        if (w.floor === p.floor) cut(SX(w.x), SY(w.y - 40), 190 * scale);
+      });
+      E.FLOORS.forEach(function (f) {
+        if (f.zone === 0) return;
+        for (var lx3 = f.x0 + 300; lx3 < f.x1; lx3 += 660) cut(SX(lx3), SY(f.y - 120), 210 * scale);
+      });
+      cut(SX(E.WORLD.shaftX), SY(state.lift.y - 60), 200 * scale);
+      ctx.drawImage(dark, 0, 0, W, H);
+      // warm lamp glow
+      var lg2 = ctx.createRadialGradient(SX(p.x), SY(p.y - 44), 6, SX(p.x), SY(p.y - 44), d.lampRadius * scale);
+      lg2.addColorStop(0, "rgba(255,205,110,.20)"); lg2.addColorStop(1, "rgba(255,205,110,0)");
+      ctx.fillStyle = lg2; ctx.fillRect(0, 0, W, H);
+    }
+    drawMinimap();
+  }
+  var mm = document.getElementById("minimap"), mmc = mm.getContext("2d");
+  function drawMinimap() {
+    var w = mm.width, h = mm.height;
+    mmc.clearRect(0, 0, w, h);
+    mmc.fillStyle = "rgba(10,12,26,.9)"; mmc.fillRect(0, 0, w, h);
+    function MX(x) { return 4 + (x / E.WORLD.w) * (w - 8); }
+    function MY(y) { return 6 + (y / E.WORLD.h) * (h - 12); }
+    E.FLOORS.forEach(function (f) {
+      mmc.strokeStyle = f.zone === 0 ? "#6da354" : ["", "#a8793c", "#b87333", "#c9a7ff"][f.zone];
+      mmc.lineWidth = 2;
+      mmc.beginPath(); mmc.moveTo(MX(f.x0), MY(f.y)); mmc.lineTo(MX(f.x1), MY(f.y)); mmc.stroke();
+    });
+    mmc.strokeStyle = "#c9a227"; mmc.lineWidth = 1.5;
+    mmc.beginPath(); mmc.moveTo(MX(E.WORLD.shaftX), MY(200)); mmc.lineTo(MX(E.WORLD.shaftX), MY(2200)); mmc.stroke();
+    state.nodes.forEach(function (n) {
+      if (!n.discovered || n.amount <= 0) return;
+      mmc.fillStyle = E.ORES[n.ore].glow;
+      mmc.fillRect(MX(n.x) - 1.5, MY(E.floorById(n.floor).y) - 3, 3, 3);
+    });
+    mmc.fillStyle = "#ffd75e";
+    mmc.beginPath(); mmc.arc(MX(state.player.x), MY(state.player.y), 3.6, 0, Math.PI * 2); mmc.fill();
+    mmc.fillStyle = "#fff";
+    state.workers.forEach(function (wk) { mmc.fillRect(MX(wk.x) - 1.5, MY(wk.y) - 1.5, 3, 3); });
+  }
+
+  /* ---------- main loop / screens ---------- */
+  var playing = false, paused = false, lastT = 0, saveT = 0, hudT = 0, dripT = 4;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016);
+    lastT = ts;
+    if (playing && !paused) {
+      var ki = keyInput();
+      var inp = { x: joyActive ? input.x : ki.x, y: joyActive ? input.y : ki.y };
+      if (actionHeld) {
+        actionTimer -= dt;
+        if (actionTimer <= 0) { pressAction(); actionTimer = 0.46; }
+      }
+      var events = [];
+      E.tick(state, dt, inp, events);
+      handleEvents(events);
+      particles.forEach(function (pt) {
+        pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += pt.grav * dt;
+      });
+      particles = particles.filter(function (pt) { return pt.t < pt.life; });
+      floaters.forEach(function (fl) { fl.t += dt; });
+      floaters = floaters.filter(function (fl) { return fl.t < 1.5; });
+      dripT -= dt;
+      if (dripT <= 0) { dripT = 3 + Math.random() * 6; if (E.floorById(state.player.floor).zone > 0) sfx("drip"); }
+      saveT += dt;
+      if (saveT > 6) { saveT = 0; saveGame(); }
+      hudT += dt;
+      if (hudT > 0.25) { hudT = 0; refreshHUD(); if (openPanel) renderPanel(openPanel); }
+    }
+    draw();
+  }
+  requestAnimationFrame(frame);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) saveGame(); });
+  window.addEventListener("beforeunload", saveGame);
+
+  var menu = document.getElementById("menu"), hud = document.getElementById("hud"),
+      pauseEl = document.getElementById("pause");
+  function start() {
+    audio();
+    playing = true; paused = false;
+    menu.classList.add("hidden"); pauseEl.classList.add("hidden");
+    hud.classList.remove("hidden");
+    cam.x = state.player.x; cam.y = state.player.y - 60;
+    refreshHUD();
+    if (migratedMsg) { toast(migratedMsg, 4200); migratedMsg = null; }
+    else if (offlineMsg) { toast(offlineMsg, 5200); offlineMsg = null; }
+    else toast("⛏️ " + E.tutorialHint(state).text, 3600);
+  }
+  document.getElementById("btnPlay").addEventListener("click", start);
+  document.getElementById("btnHow").addEventListener("click", function () {
+    renderPanel("missions");
+    sheetTitle.textContent = "📖 How to play";
+    sheetBody.innerHTML = "";
+    sheetBody.appendChild(note(
+      "<b>You are the miner.</b> Joystick / WASD to walk and climb. The big button does whatever is in front of you: " +
+      "<b>MINE</b> a vein, <b>PROSPECT</b> to discover veins, <b>LOAD CART</b>, <b>RIDE</b> the lift, <b>SELL</b>, <b>REPAIR</b>.<br><br>" +
+      "🪜 Ladder down to the <b>Shallow Galleries</b> (coal + iron). Fill your pack, load the gallery cart — it rides the shaft to the ore yard. " +
+      "Sell at the yard, or crush (×1.25) and smelt (×1.7) first. Sale-price multiplier is hard-capped ×2.5.<br><br>" +
+      "👷 <b>Crew:</b> miners work discovered veins and drop ore piles; haulers load carts; operators run machines at full rate. " +
+      "They earn wages — an empty treasury means rest until you sell.<br><br>" +
+      "🛗 Build lifts to reach <b>Copper Deep</b> (gas pockets slow you) and <b>The Golden Dark</b> (gold, starmetal, telegraphed cave-ins). " +
+      "Harder ores need better pickaxes. Your pick dulls — repair at the anvil.<br><br>" +
+      "🏆 Complete the 12 restoration missions. Everything is bought with earned coins only."));
+    sheet.classList.remove("hidden");
+  });
+  document.getElementById("btnReset").addEventListener("click", function () {
+    if (confirm("Reset the mine? This deletes your Deep Mining World progress (the old pod-game save is untouched).")) {
+      try {
+        localStorage.removeItem(E.SAVE_KEY);
+        localStorage.removeItem(E.SAVE_KEY + "-backup");
+      } catch (e) {}
+      state = E.newState(20270101);
+      saveGame(); refreshHUD();
+      toast("🌱 A fresh mine awaits.");
+    }
+  });
+  document.getElementById("btnPause").addEventListener("click", function () {
+    paused = true;
+    document.getElementById("pauseStats").textContent =
+      fmt(state.money) + " · earned " + fmt(state.totalEarned) + " · crew " + state.workers.length +
+      " · missions " + state.claimedMissions.length + "/12 · veins " + state.stats.veinsFound;
+    document.getElementById("setSfx").value = Math.round(state.settings.sfx * 100);
+    document.getElementById("setAmb").value = Math.round(state.settings.amb * 100);
+    document.getElementById("setShake").checked = state.settings.shake;
+    pauseEl.classList.remove("hidden");
+    saveGame();
+  });
+  document.getElementById("btnResume").addEventListener("click", function () {
+    paused = false; pauseEl.classList.add("hidden");
+  });
+  document.getElementById("btnMenu").addEventListener("click", function () {
+    paused = false; playing = false;
+    pauseEl.classList.add("hidden"); hud.classList.add("hidden"); menu.classList.remove("hidden");
+    saveGame();
+  });
+  var btnMute = document.getElementById("btnMute");
+  function refreshMute() { btnMute.textContent = state.settings.muted ? "🔇" : "🔊"; }
+  btnMute.addEventListener("click", function () {
+    state.settings.muted = !state.settings.muted;
+    if (master) master.gain.value = state.settings.muted ? 0 : state.settings.sfx;
+    refreshMute(); saveGame();
+  });
+  refreshMute();
+  document.getElementById("setSfx").addEventListener("input", function (e) {
+    state.settings.sfx = e.target.value / 100;
+    if (master && !state.settings.muted) master.gain.value = state.settings.sfx;
+  });
+  document.getElementById("setAmb").addEventListener("input", function (e) {
+    state.settings.amb = e.target.value / 100;
+    if (ambGain) ambGain.gain.value = state.settings.amb * 0.5;
+  });
+  document.getElementById("setShake").addEventListener("change", function (e) {
+    state.settings.shake = e.target.checked; saveGame();
+  });
+  refreshHUD();
+})();

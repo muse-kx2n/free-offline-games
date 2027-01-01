@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Apex Drift: Night Circuit — G's Midnight Arcade</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; background:#05070f; overflow:hidden; touch-action:none;
+    font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    user-select:none; -webkit-user-select:none; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(120% 90% at 50% 0%, #101a33 0%, #05070f 70%); }
+  #stage { position:relative; }
+  canvas { display:block; border-radius:10px; box-shadow:0 18px 60px rgba(0,0,0,.75), 0 0 0 1px rgba(140,170,255,.14); }
+  .btn { position:absolute; border:1px solid rgba(190,210,255,.35); color:#eaf1ff;
+    background:rgba(10,16,34,.55); backdrop-filter:blur(4px); border-radius:999px;
+    font-weight:700; cursor:pointer; z-index:5; }
+  #muteBtn { top:10px; right:10px; width:42px; height:42px; font-size:19px; line-height:1; }
+  #driftBtn { right:14px; bottom:22px; width:96px; height:96px; font-size:17px; letter-spacing:1px;
+    background:radial-gradient(circle at 50% 35%, rgba(255,120,60,.55), rgba(160,30,20,.55));
+    border-color:rgba(255,170,120,.6); display:none; }
+  #driftBtn.on { background:radial-gradient(circle at 50% 35%, rgba(255,170,80,.9), rgba(200,40,20,.85)); }
+  #overlay { position:absolute; inset:0; z-index:6; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; color:#eef3ff;
+    background:linear-gradient(180deg, rgba(4,6,16,.25), rgba(4,6,16,.72)); border-radius:10px; padding:24px; }
+  #overlay h1 { font-size:42px; letter-spacing:2px; font-weight:900; line-height:1.05;
+    text-shadow:0 0 24px rgba(90,140,255,.8), 0 3px 0 rgba(0,0,0,.5); }
+  #overlay h1 .apex { color:#ffb347; text-shadow:0 0 24px rgba(255,150,50,.85), 0 3px 0 rgba(0,0,0,.5); }
+  #overlay .sub { margin-top:6px; font-size:15px; letter-spacing:4px; color:#b9cdf5; font-weight:700; }
+  #overlay p { margin-top:16px; font-size:15.5px; line-height:1.55; color:#dbe6ff; max-width:340px; }
+  #overlay .stats { margin-top:14px; font-size:16px; line-height:1.7; color:#ffe9c4; font-weight:700; white-space:pre-line; }
+  #playBtn { margin-top:22px; padding:15px 46px; font-size:20px; font-weight:900; letter-spacing:1px;
+    color:#1a0e02; background:linear-gradient(180deg,#ffd27a,#ff9a3c); border:none; border-radius:999px;
+    box-shadow:0 8px 28px rgba(255,150,50,.45); cursor:pointer; }
+  #playBtn:active { transform:scale(.97); }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="game"></canvas>
+  <button class="btn" id="muteBtn" aria-label="Mute">🔊</button>
+  <button class="btn" id="driftBtn">DRIFT</button>
+  <div id="overlay">
+    <h1><span class="apex">APEX</span> DRIFT</h1>
+    <div class="sub">NIGHT CIRCUIT</div>
+    <p id="ovText">Drag to steer. Hold <b>DRIFT</b> (or a second finger) through the bends to slide — long clean drifts build your combo. Hit checkpoints for +8s. Three hard crashes end the run.</p>
+    <div class="stats" id="ovStats"></div>
+    <button id="playBtn">🏁 START ENGINE</button>
+  </div>
+</div></div>
+<script>
+'use strict';
+/* ===== Apex Drift core: deterministic simulation, no DOM ===== */
+const CFG = {
+  W: 480, H: 854,
+  TIME_LIMIT: 75,
+  SEG_LEN: 200,
+  ROAD_W: 2100,
+  CAM_H: 1150,
+  CAM_DEPTH: 0.84,
+  PLAYER_Z: 1150 * 0.84,
+  DRAW_DIST: 110,
+  TOTAL_SEGMENTS: 2400,
+  CHECKPOINT_EVERY: 420,
+  CHECKPOINT_TIME: 8,
+  CHECKPOINT_POINTS: 500,
+  MAX_SPEED: 12000,
+  START_MAX_SPEED: 8200,
+  ACCEL: 2600,
+  OFFROAD_DECEL: 5200,
+  OFFROAD_LIMIT: 3200,
+  CENTRIFUGAL: 0.28,
+  STEER_RATE: 1.85,
+  DRIFT_STEER_BOOST: 1.2,
+  DRIFT_MIN_SPEED_FRAC: 0.42,
+  DRIFT_POINTS_PER_SEC: 120,
+  DRIFT_EXIT_BONUS: 150,
+  DRIFT_MIN_TIME: 0.8,
+  COMBO_MAX: 8,
+  NEAR_MISS_POINTS: 75,
+  CRASH_MAX: 3,
+  CRASH_SPEED_FRAC: 0.68,
+  SEED: 20270101
+};
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeIn = (a, b, t) => a + (b - a) * t * t;
+const easeInOut = (a, b, t) => a + (b - a) * (-Math.cos(t * Math.PI) / 2 + 0.5);
+const overlap = (x1, w1, x2, w2, pct) => {
+  const h1 = w1 * (pct || 1) / 2, h2 = w2 * (pct || 1) / 2;
+  return !(x1 + h1 < x2 - h2 || x1 - h1 > x2 + h2);
+};
+
+function buildTrack(seed) {
+  const rnd = mulberry32(seed);
+  const segments = [];
+  let lastY = 0;
+  function addSegment(curve, y) {
+    const n = segments.length;
+    segments.push({
+      index: n, curve: curve,
+      p1: { world: { x: 0, y: lastY, z: n * CFG.SEG_LEN }, camera: {}, screen: {} },
+      p2: { world: { x: 0, y: y, z: (n + 1) * CFG.SEG_LEN }, camera: {}, screen: {} },
+      sprites: [], checkpoint: false,
+      color: Math.floor(n / 3) % 2
+    });
+    lastY = y;
+  }
+  function addRoad(enter, hold, leave, curve, dy) {
+    const startY = lastY, endY = startY + dy * CFG.SEG_LEN, total = enter + hold + leave;
+    for (let n = 0; n < enter; n++) addSegment(easeIn(0, curve, n / enter), easeInOut(startY, endY, n / total));
+    for (let n = 0; n < hold; n++) addSegment(curve, easeInOut(startY, endY, (enter + n) / total));
+    for (let n = 0; n < leave; n++) addSegment(easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+  }
+  addRoad(25, 25, 25, 0, 0); // start straight
+  while (segments.length < CFG.TOTAL_SEGMENTS - 80) {
+    const kind = rnd();
+    const len = 25 + Math.floor(rnd() * 30);
+    const curve = (rnd() < 0.5 ? -1 : 1) * (1.2 + rnd() * 3.6);
+    const hill = Math.floor((rnd() - 0.5) * 46);
+    if (kind < 0.18) addRoad(len, len, len, 0, hill);
+    else if (kind < 0.34) { addRoad(len, len, len, curve, 0); addRoad(len, len, len, -curve, hill); }
+    else addRoad(len, len, len, curve, hill);
+  }
+  while (segments.length < CFG.TOTAL_SEGMENTS) addSegment(0, lastY);
+
+  const checkpoints = [];
+  for (let i = CFG.CHECKPOINT_EVERY; i < CFG.TOTAL_SEGMENTS; i += CFG.CHECKPOINT_EVERY) {
+    segments[i].checkpoint = true;
+    checkpoints.push(i);
+  }
+  // roadside dressing + hazards (deterministic)
+  for (let i = 30; i < CFG.TOTAL_SEGMENTS; i++) {
+    const seg = segments[i];
+    if (i % 9 === 0) seg.sprites.push({ type: 'lamp', offset: (i % 18 === 0 ? -1.55 : 1.55), scenery: true });
+    if (i % 13 === 0) seg.sprites.push({ type: 'sign', offset: (rnd() < 0.5 ? -1.9 : 1.9), scenery: true });
+    if (seg.checkpoint) continue;
+    const r = rnd();
+    if (r < 0.021) {
+      seg.sprites.push({ type: 'barrier', offset: (rnd() * 1.5 - 0.75), w: 0.55, hit: false });
+    } else if (r < 0.095) {
+      const base = rnd() * 1.6 - 0.8, count = 2 + Math.floor(rnd() * 3);
+      for (let k = 0; k < count; k++) {
+        const s2 = segments[Math.min(CFG.TOTAL_SEGMENTS - 1, i + k * 2)];
+        if (!s2.checkpoint) s2.sprites.push({ type: 'cone', offset: clamp(base + k * 0.16, -0.92, 0.92), w: 0.16, hit: false });
+      }
+    }
+  }
+  return { segments: segments, checkpoints: checkpoints,
+           trackLength: CFG.TOTAL_SEGMENTS * CFG.SEG_LEN };
+}
+
+function projectPoint(worldX, worldY, worldZ, camX, camY, camZ) {
+  const dz = Math.max(1, worldZ - camZ);
+  const scale = CFG.CAM_DEPTH / dz;
+  return {
+    scale: scale,
+    x: Math.round(CFG.W / 2 + scale * (worldX - camX) * CFG.W / 2),
+    y: Math.round(CFG.H / 2 - scale * (worldY - camY) * CFG.H / 2),
+    w: Math.round(scale * CFG.ROAD_W * CFG.W / 2)
+  };
+}
+
+function segmentAt(track, z) {
+  const n = track.segments.length;
+  const idx = Math.floor(z / CFG.SEG_LEN) % n;
+  return track.segments[idx < 0 ? idx + n : idx];
+}
+
+function createState(track) {
+  return {
+    phase: 'ready', // ready | countdown | playing | over
+    countdown: 3.2, countShown: 4,
+    position: 0, playerX: 0, speed: 0, steerVis: 0, driftAngle: 0,
+    drifting: false, driftTime: 0, driftChain: 0, combo: 1, bestCombo: 1,
+    score: 0, timeLeft: CFG.TIME_LIMIT, elapsed: 0,
+    crashes: 0, checkpointsHit: 0, nearMisses: 0, bestDrift: 0,
+    invuln: 0, shake: 0, flash: 0, message: '', messageT: 0,
+    lastSegIndex: 0, events: [], track: track, endReason: ''
+  };
+}
+
+function maxSpeedFor(state) {
+  const ramp = clamp(state.elapsed / 70, 0, 1);
+  return lerp(CFG.START_MAX_SPEED, CFG.MAX_SPEED, ramp);
+}
+
+function endDrift(state, clean) {
+  if (state.driftTime >= CFG.DRIFT_MIN_TIME && clean) {
+    const bonus = Math.round(CFG.DRIFT_EXIT_BONUS * state.combo);
+    state.score += bonus;
+    state.combo = Math.min(CFG.COMBO_MAX, state.combo + 1);
+    state.bestCombo = Math.max(state.bestCombo, state.combo);
+    state.message = 'CLEAN EXIT +' + bonus;
+    state.messageT = 1.4;
+    state.events.push({ type: 'driftend', bonus: bonus });
+  }
+  state.bestDrift = Math.max(state.bestDrift, state.driftTime);
+  state.drifting = false;
+  state.driftTime = 0;
+  state.driftChain = 0;
+}
+
+function stepGame(state, input, dt) {
+  const track = state.track;
+  if (state.phase === 'countdown') {
+    state.countdown -= dt;
+    const shown = Math.ceil(state.countdown);
+    if (shown !== state.countShown && shown >= 0) {
+      state.countShown = shown;
+      state.events.push({ type: shown === 0 ? 'go' : 'count', n: shown });
+    }
+    if (state.countdown <= 0) state.phase = 'playing';
+    return state;
+  }
+  if (state.phase !== 'playing') return state;
+
+  state.elapsed += dt;
+  state.timeLeft -= dt;
+  state.invuln = Math.max(0, state.invuln - dt);
+  state.shake = Math.max(0, state.shake - dt * 2.2);
+  state.flash = Math.max(0, state.flash - dt * 2.5);
+  state.messageT = Math.max(0, state.messageT - dt);
+
+  const maxSpeed = maxSpeedFor(state);
+  const speedPct = state.speed / CFG.MAX_SPEED;
+  const playerSeg = segmentAt(track, state.position + CFG.PLAYER_Z);
+  const steer = clamp(input.steer || 0, -1, 1);
+  state.steerVis = lerp(state.steerVis, steer, Math.min(1, dt * 10));
+
+  // drift state
+  // engaging needs steering input; once sliding, holding DRIFT keeps the slide
+  const wantDrift = !!input.drift &&
+                    (state.drifting || Math.abs(steer) > 0.18) &&
+                    state.speed > CFG.MAX_SPEED * CFG.DRIFT_MIN_SPEED_FRAC;
+  if (wantDrift && !state.drifting) {
+    state.drifting = true; state.driftTime = 0; state.driftChain = 0;
+    state.events.push({ type: 'driftstart' });
+  } else if (!wantDrift && state.drifting) {
+    endDrift(state, true);
+  }
+  if (state.drifting) {
+    state.driftTime += dt;
+    const pts = CFG.DRIFT_POINTS_PER_SEC * state.combo * (0.6 + speedPct) * dt;
+    state.driftChain += pts;
+    state.score += pts;
+  }
+  const targetAngle = state.drifting ? steer * 0.62 : steer * 0.10;
+  state.driftAngle = lerp(state.driftAngle, targetAngle, Math.min(1, dt * 7));
+
+  // steering + centrifugal push
+  const dx = dt * CFG.STEER_RATE * (0.35 + speedPct) *
+             (state.drifting ? CFG.DRIFT_STEER_BOOST : 1);
+  state.playerX += steer * dx;
+  state.playerX -= dx * speedPct * playerSeg.curve * CFG.CENTRIFUGAL *
+                   (state.drifting ? 0.45 : 1);
+  state.playerX = clamp(state.playerX, -2.4, 2.4);
+
+  // speed
+  const offroad = Math.abs(state.playerX) > 1;
+  if (offroad && state.speed > CFG.OFFROAD_LIMIT) {
+    state.speed = Math.max(CFG.OFFROAD_LIMIT, state.speed - CFG.OFFROAD_DECEL * dt);
+    if (state.drifting) endDrift(state, false);
+  } else {
+    state.speed = Math.min(maxSpeed, state.speed + CFG.ACCEL * dt);
+  }
+  if (state.drifting) state.speed = Math.max(state.speed - 500 * dt, CFG.MAX_SPEED * 0.4);
+
+  const startPosition = state.position;
+  state.position += state.speed * dt;
+  if (state.position >= track.trackLength) state.position -= track.trackLength;
+
+  // segment crossings: checkpoints + sprite collisions
+  const fromIdx = Math.floor((startPosition + CFG.PLAYER_Z) / CFG.SEG_LEN);
+  const toIdx = Math.floor((startPosition + CFG.PLAYER_Z + state.speed * dt) / CFG.SEG_LEN);
+  for (let i = fromIdx + 1; i <= toIdx; i++) {
+    const seg = track.segments[((i % CFG.TOTAL_SEGMENTS) + CFG.TOTAL_SEGMENTS) % CFG.TOTAL_SEGMENTS];
+    if (seg.checkpoint) {
+      state.checkpointsHit++;
+      state.timeLeft += CFG.CHECKPOINT_TIME;
+      state.score += CFG.CHECKPOINT_POINTS;
+      state.message = 'CHECKPOINT +' + CFG.CHECKPOINT_TIME + 's';
+      state.messageT = 1.6;
+      state.events.push({ type: 'checkpoint', n: state.checkpointsHit });
+    }
+    for (const sp of seg.sprites) {
+      if (sp.scenery || sp.hit) continue;
+      const carW = 0.34;
+      if (overlap(state.playerX, carW, sp.offset, sp.w, 0.85)) {
+        sp.hit = true;
+        const hard = sp.type === 'barrier' && state.speed > CFG.MAX_SPEED * CFG.CRASH_SPEED_FRAC;
+        if (state.drifting) endDrift(state, false);
+        state.combo = 1;
+        state.shake = hard ? 1 : 0.45;
+        state.flash = 0.7;
+        if (hard && state.invuln <= 0) {
+          state.crashes++;
+          state.invuln = 1.2;
+          state.message = 'CRASH! ' + state.crashes + '/' + CFG.CRASH_MAX;
+          state.messageT = 1.6;
+        } else {
+          state.message = sp.type === 'cone' ? 'CONE DOWN' : 'BARRIER HIT';
+          state.messageT = 1.1;
+        }
+        state.speed *= hard ? 0.32 : (sp.type === 'cone' ? 0.88 : 0.62);
+        state.events.push({ type: 'crash', hard: hard, sprite: sp.type });
+      } else if (state.speed > CFG.MAX_SPEED * 0.5 &&
+                 overlap(state.playerX, carW + 0.55, sp.offset, sp.w, 1)) {
+        sp.hit = true; // counted once, no contact
+        state.nearMisses++;
+        const pts = CFG.NEAR_MISS_POINTS * state.combo;
+        state.score += pts;
+        state.message = 'NEAR MISS +' + pts;
+        state.messageT = 1.1;
+        state.events.push({ type: 'nearmiss', points: pts });
+      }
+    }
+  }
+  state.lastSegIndex = playerSeg.index;
+
+  if (state.crashes >= CFG.CRASH_MAX) {
+    state.phase = 'over'; state.endReason = 'wrecked';
+    if (state.drifting) endDrift(state, false);
+    state.events.push({ type: 'gameover', reason: 'wrecked' });
+  } else if (state.timeLeft <= 0) {
+    state.timeLeft = 0;
+    state.phase = 'over'; state.endReason = 'time';
+    if (state.drifting) endDrift(state, true);
+    state.events.push({ type: 'gameover', reason: 'time' });
+  }
+  state.score = Math.floor(state.score);
+  return state;
+}
+
+const ApexCore = { CFG, mulberry32, clamp, lerp, overlap, buildTrack,
+                   projectPoint, segmentAt, createState, stepGame, maxSpeedFor };
+if (typeof module !== 'undefined' && module.exports) module.exports = ApexCore;
+</script>
+<script>
+'use strict';
+/* ===== Apex Drift browser layer: render, input, audio ===== */
+(function () {
+  const { CFG, clamp, lerp, buildTrack, projectPoint, segmentAt, createState, stepGame } = ApexCore;
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const ovText = document.getElementById('ovText');
+  const ovStats = document.getElementById('ovStats');
+  const playBtn = document.getElementById('playBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const driftBtn = document.getElementById('driftBtn');
+
+  let viewScale = 1;
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const availW = window.innerWidth, availH = window.innerHeight;
+    viewScale = Math.min(availW / CFG.W, availH / CFG.H);
+    canvas.style.width = Math.floor(CFG.W * viewScale) + 'px';
+    canvas.style.height = Math.floor(CFG.H * viewScale) + 'px';
+    canvas.width = Math.floor(CFG.W * viewScale * dpr);
+    canvas.height = Math.floor(CFG.H * viewScale * dpr);
+    ctx.setTransform(viewScale * dpr, 0, 0, viewScale * dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  let best = parseInt(store.get('apex-drift-best') || '0', 10) || 0;
+
+  const seedParam = new URLSearchParams(location.search).get("seed");
+  const runSeed = seedParam ? (parseInt(seedParam, 10) >>> 0) : ((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0);
+  const track = buildTrack(runSeed);
+  let state = createState(track);
+  const input = { steer: 0, drift: false };
+  const keys = {};
+  let dragSteer = 0, dragId = null, dragStartX = 0, touchDrift = false, btnDrift = false;
+
+  /* ---- scenery data ---- */
+  const starRnd = ApexCore.mulberry32(777);
+  const stars = Array.from({ length: 130 }, () => ({
+    x: starRnd(), y: starRnd() * 0.42, r: 0.6 + starRnd() * 1.5, tw: starRnd() * 6.28
+  }));
+  function skyline(seed, hMin, hMax) {
+    const r = ApexCore.mulberry32(seed), out = [];
+    let x = -40;
+    while (x < CFG.W + 80) {
+      const w = 26 + r() * 54, h = hMin + r() * (hMax - hMin);
+      const wins = [];
+      for (let i = 0; i < 26; i++) if (r() < 0.55) wins.push([r(), r()]);
+      out.push({ x: x, w: w, h: h, wins: wins });
+      x += w + 3 + r() * 14;
+    }
+    return out;
+  }
+  const skyFar = skyline(11, 40, 110), skyNear = skyline(23, 24, 74);
+  let skyOffset = 0, hillOffset = 0;
+
+  /* ---- particles / skid smoke ---- */
+  const particles = [];
+  function spawnSmoke(x, y, n, spread) {
+    for (let i = 0; i < n; i++) {
+      if (particles.length > 260) particles.shift();
+      particles.push({
+        x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 46, vy: -14 - Math.random() * 30,
+        life: 0, max: 0.7 + Math.random() * 0.8, r: 7 + Math.random() * 13
+      });
+    }
+  }
+  function spawnSparks(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      particles.push({
+        x: x, y: y, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 190,
+        life: 0, max: 0.35 + Math.random() * 0.3, r: 1.6, spark: true
+      });
+    }
+  }
+
+  /* ---- audio ---- */
+  let AC = null, engineOsc = null, engineGain = null, screechGain = null, muted = false;
+  function initAudio() {
+    if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      engineOsc = AC.createOscillator(); engineOsc.type = 'sawtooth';
+      const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 720;
+      engineGain = AC.createGain(); engineGain.gain.value = 0;
+      engineOsc.connect(lp); lp.connect(engineGain); engineGain.connect(AC.destination);
+      engineOsc.start();
+      const nb = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+      const d = nb.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const noise = AC.createBufferSource(); noise.buffer = nb; noise.loop = true;
+      const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 2.4;
+      screechGain = AC.createGain(); screechGain.gain.value = 0;
+      noise.connect(bp); bp.connect(screechGain); screechGain.connect(AC.destination);
+      noise.start();
+    } catch (e) { AC = null; }
+  }
+  function tone(freq, dur, type, vol, slideTo, delay) {
+    if (!AC || muted) return;
+    const t = AC.currentTime + (delay || 0);
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol || 0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function thud(hard) {
+    if (!AC || muted) return;
+    tone(hard ? 70 : 105, 0.28, 'sine', 0.5, 38);
+    const nb = AC.createBuffer(1, AC.sampleRate * 0.2, AC.sampleRate);
+    const d = nb.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = AC.createBufferSource(); src.buffer = nb;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+    const g = AC.createGain(); g.gain.value = hard ? 0.5 : 0.28;
+    src.connect(lp); lp.connect(g); g.connect(AC.destination); src.start();
+  }
+  function handleEvents() {
+    for (const ev of state.events) {
+      if (ev.type === 'count') tone(440, 0.16, 'square', 0.10);
+      else if (ev.type === 'go') tone(880, 0.42, 'square', 0.13);
+      else if (ev.type === 'checkpoint') { tone(784, 0.14, 'triangle', 0.2); tone(1175, 0.24, 'triangle', 0.2, null, 0.11); }
+      else if (ev.type === 'nearmiss') tone(1500, 0.18, 'sine', 0.10, 700);
+      else if (ev.type === 'driftend') { tone(660, 0.12, 'triangle', 0.16); tone(990, 0.2, 'triangle', 0.16, null, 0.09); }
+      else if (ev.type === 'crash') {
+        thud(ev.hard);
+        spawnSparks(CFG.W / 2, CFG.H - 150, ev.hard ? 26 : 12);
+        if (navigator.vibrate) navigator.vibrate(ev.hard ? 140 : 60);
+      } else if (ev.type === 'gameover') {
+        [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.34, 'triangle', 0.2, null, i * 0.15));
+        showResults();
+      }
+    }
+    state.events.length = 0;
+  }
+
+  /* ---- flow ---- */
+  function startRun() {
+    initAudio();
+    track.segments.forEach(s => s.sprites.forEach(sp => { sp.hit = false; }));
+    state = createState(track);
+    state.phase = 'countdown';
+    particles.length = 0;
+    overlay.classList.add('hidden');
+    driftBtn.style.display = 'block';
+  }
+  function showResults() {
+    const score = state.score;
+    const isBest = score > best;
+    if (isBest) { best = score; store.set('apex-drift-best', String(best)); }
+    ovText.innerHTML = state.endReason === 'wrecked'
+      ? '💥 <b>Wrecked.</b> Three hard crashes and the night is over.'
+      : '⏱️ <b>Time!</b> The clock beat you this run.';
+    ovStats.textContent =
+      'Score ' + score.toLocaleString() + (isBest ? '  ★ NEW BEST' : '  (best ' + best.toLocaleString() + ')') +
+      '\nCheckpoints ' + state.checkpointsHit + ' · Best combo ×' + state.bestCombo +
+      '\nLongest drift ' + state.bestDrift.toFixed(1) + 's · Near misses ' + state.nearMisses;
+    playBtn.textContent = '🔁 RUN IT AGAIN';
+    overlay.classList.remove('hidden');
+    driftBtn.style.display = 'none';
+  }
+  playBtn.addEventListener('click', startRun);
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    if (engineGain) engineGain.gain.value = 0;
+    if (screechGain) screechGain.gain.value = 0;
+  });
+
+  /* ---- input ---- */
+  function pointerPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / viewScale, y: (e.clientY - r.top) / viewScale };
+  }
+  canvas.addEventListener('pointerdown', e => {
+    initAudio();
+    if (dragId === null) {
+      dragId = e.pointerId; dragStartX = pointerPos(e).x; dragSteer = 0;
+    } else touchDrift = true; // second finger = drift
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId === dragId) {
+      dragSteer = clamp((pointerPos(e).x - dragStartX) / 90, -1, 1);
+    }
+  });
+  function pointerEnd(e) {
+    if (e.pointerId === dragId) { dragId = null; dragSteer = 0; }
+    else touchDrift = false;
+  }
+  canvas.addEventListener('pointerup', pointerEnd);
+  canvas.addEventListener('pointercancel', pointerEnd);
+  driftBtn.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); btnDrift = true; driftBtn.classList.add('on'); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t =>
+    driftBtn.addEventListener(t, () => { btnDrift = false; driftBtn.classList.remove('on'); }));
+  window.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if (['ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+    if ((e.key === ' ' || e.key === 'Enter') && state.phase !== 'playing' && state.phase !== 'countdown') startRun();
+  });
+  window.addEventListener('keyup', e => { keys[e.key] = false; });
+  function readInput() {
+    let steer = dragSteer;
+    if (keys.ArrowLeft || keys.a || keys.A) steer = -1;
+    if (keys.ArrowRight || keys.d || keys.D) steer = 1;
+    input.steer = steer;
+    input.drift = btnDrift || touchDrift || !!keys.Shift || !!keys[' '];
+  }
+
+  /* ---- rendering helpers ---- */
+  function poly(x1, y1, x2, y2, x3, y3, x4, y4, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.lineTo(x4, y4);
+    ctx.closePath(); ctx.fill();
+  }
+  const ASPHALT = ['#2b2f3a', '#262a34'], RUNOFF = ['#10182b', '#0d1424'],
+        KERB = [['#c8352c', '#e8e4da'], ['#e8e4da', '#c8352c']];
+
+  function drawSky(now) {
+    const horizon = CFG.H * 0.46;
+    const g = ctx.createLinearGradient(0, 0, 0, horizon + 60);
+    g.addColorStop(0, '#04061a'); g.addColorStop(0.55, '#0d1b3e');
+    g.addColorStop(0.85, '#2a2a55'); g.addColorStop(1, '#57406b');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, CFG.W, horizon + 60);
+    for (const s of stars) {
+      const a = 0.35 + 0.65 * Math.abs(Math.sin(now / 900 + s.tw));
+      ctx.fillStyle = 'rgba(220,232,255,' + (a * 0.9).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(s.x * CFG.W, s.y * CFG.H, s.r, 0, 6.29); ctx.fill();
+    }
+    // moon + glow
+    const mx = CFG.W * 0.79, my = CFG.H * 0.115;
+    const mg = ctx.createRadialGradient(mx, my, 4, mx, my, 74);
+    mg.addColorStop(0, 'rgba(240,246,255,.85)'); mg.addColorStop(0.28, 'rgba(190,210,255,.28)');
+    mg.addColorStop(1, 'rgba(190,210,255,0)');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, 74, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#eef3ff'; ctx.beginPath(); ctx.arc(mx, my, 21, 0, 6.29); ctx.fill();
+    ctx.fillStyle = 'rgba(170,190,225,.5)';
+    [[-6, -4, 4], [7, 6, 3], [3, -9, 2.4]].forEach(c => {
+      ctx.beginPath(); ctx.arc(mx + c[0], my + c[1], c[2], 0, 6.29); ctx.fill();
+    });
+    drawSkyline(skyFar, horizon, skyOffset * 0.35, '#131f3d', 'rgba(255,214,140,.5)');
+    drawSkyline(skyNear, horizon, skyOffset, '#0a1226', 'rgba(255,205,120,.85)');
+    // floodlight glow band on horizon
+    const hg = ctx.createLinearGradient(0, horizon - 26, 0, horizon + 8);
+    hg.addColorStop(0, 'rgba(255,190,110,0)'); hg.addColorStop(1, 'rgba(255,190,110,.16)');
+    ctx.fillStyle = hg; ctx.fillRect(0, horizon - 26, CFG.W, 34);
+  }
+  function drawSkyline(buildings, baseY, offset, color, winColor) {
+    const span = CFG.W + 160;
+    for (const b of buildings) {
+      let x = (b.x - offset) % span; if (x < -120) x += span;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, baseY - b.h, b.w, b.h);
+      ctx.fillStyle = winColor;
+      for (const w of b.wins) ctx.fillRect(x + 3 + w[0] * (b.w - 7), baseY - b.h + 4 + w[1] * (b.h - 10), 2.4, 3.2);
+    }
+  }
+
+  function drawSegment(seg, x1, y1, w1, x2, y2, w2) {
+    const c = seg.color;
+    ctx.fillStyle = RUNOFF[c];
+    ctx.fillRect(0, y2, CFG.W, y1 - y2);
+    // asphalt grain flecks (deterministic per segment)
+    const r1 = CFG.ROAD_W * 0.055, r2 = r1 * (w2 / Math.max(1, w1));
+    poly(x1 - w1 - r1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - r2, y2, KERB[c][0]);
+    poly(x1 + w1 + r1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + r2, y2, KERB[c][1]);
+    poly(x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, ASPHALT[c]);
+    // wet sheen streaks
+    ctx.fillStyle = 'rgba(150,180,255,0.05)';
+    poly(x1 - w1 * 0.55, y1, x1 - w1 * 0.18, y1, x2 - w2 * 0.18, y2, x2 - w2 * 0.55, y2, 'rgba(150,180,255,0.05)');
+    poly(x1 + w1 * 0.2, y1, x1 + w1 * 0.6, y1, x2 + w2 * 0.6, y2, x2 + w2 * 0.2, y2, 'rgba(255,190,120,0.045)');
+    // edge lines + lane dashes
+    const e1 = Math.max(1, w1 * 0.012), e2 = Math.max(1, w2 * 0.012);
+    poly(x1 - w1 + e1 * 2, y1, x1 - w1 + e1 * 4, y1, x2 - w2 + e2 * 4, y2, x2 - w2 + e2 * 2, y2, 'rgba(235,240,255,.75)');
+    poly(x1 + w1 - e1 * 4, y1, x1 + w1 - e1 * 2, y1, x2 + w2 - e2 * 2, y2, x2 + w2 - e2 * 4, y2, 'rgba(235,240,255,.75)');
+    if (c === 0) {
+      const l1 = Math.max(1, w1 * 0.016), l2 = Math.max(1, w2 * 0.016);
+      [-0.34, 0.34].forEach(f => {
+        poly(x1 + w1 * f - l1, y1, x1 + w1 * f + l1, y1,
+             x2 + w2 * f + l2, y2, x2 + w2 * f - l2, y2, 'rgba(255,225,160,.55)');
+      });
+    }
+    if (seg.checkpoint) {
+      poly(x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, 'rgba(255,215,90,.28)');
+    }
+  }
+
+  function drawSprite(sp, segX, segY, scale, roadW) {
+    const x = segX + scale * sp.offset * CFG.ROAD_W * CFG.W / 2;
+    const destW = roadW * (sp.type === 'lamp' ? 0.05 : sp.type === 'sign' ? 0.34 : sp.w * 1.15);
+    if (sp.type === 'lamp') {
+      const h = roadW * 1.5;
+      ctx.strokeStyle = '#39445e'; ctx.lineWidth = Math.max(1, roadW * 0.012);
+      ctx.beginPath(); ctx.moveTo(x, segY); ctx.lineTo(x, segY - h);
+      ctx.lineTo(x + (sp.offset < 0 ? destW * 2.4 : -destW * 2.4), segY - h); ctx.stroke();
+      const lx = x + (sp.offset < 0 ? destW * 2.4 : -destW * 2.4), ly = segY - h;
+      const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, roadW * 0.85);
+      g.addColorStop(0, 'rgba(255,225,170,.75)'); g.addColorStop(1, 'rgba(255,225,170,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, roadW * 0.85, 0, 6.29); ctx.fill();
+      ctx.fillStyle = '#ffe9bd'; ctx.beginPath(); ctx.arc(lx, ly, Math.max(1.2, roadW * 0.02), 0, 6.29); ctx.fill();
+    } else if (sp.type === 'sign') {
+      const h = roadW * 0.52, bw = destW, bh = roadW * 0.3;
+      ctx.fillStyle = '#2c3550';
+      ctx.fillRect(x - Math.max(1, roadW * 0.012), segY - h, Math.max(2, roadW * 0.024), h);
+      const bg = ctx.createLinearGradient(x, segY - h - bh, x, segY - h);
+      bg.addColorStop(0, '#1d4e89'); bg.addColorStop(1, '#12335c');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x - bw / 2, segY - h - bh, bw, bh);
+      ctx.strokeStyle = 'rgba(220,235,255,.8)'; ctx.lineWidth = Math.max(1, roadW * 0.008);
+      ctx.strokeRect(x - bw / 2, segY - h - bh, bw, bh);
+      if (bw > 34) {
+        ctx.fillStyle = '#eaf2ff'; ctx.textAlign = 'center';
+        ctx.font = '900 ' + Math.floor(bh * 0.52) + 'px system-ui';
+        ctx.fillText('APEX', x, segY - h - bh * 0.3);
+      }
+    } else if (sp.type === 'cone') {
+      const w = destW, h = w * 1.5;
+      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.beginPath(); ctx.ellipse(x, segY, w * 0.62, h * 0.1, 0, 0, 6.29); ctx.fill();
+      const cg = ctx.createLinearGradient(x - w / 2, segY, x + w / 2, segY);
+      cg.addColorStop(0, '#b34a12'); cg.addColorStop(0.45, '#ff7a26'); cg.addColorStop(1, '#c2510f');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, segY); ctx.lineTo(x - w * 0.1, segY - h);
+      ctx.lineTo(x + w * 0.1, segY - h); ctx.lineTo(x + w / 2, segY);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(245,248,255,.92)';
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.31, segY - h * 0.42); ctx.lineTo(x + w * 0.31, segY - h * 0.42);
+      ctx.lineTo(x + w * 0.22, segY - h * 0.68); ctx.lineTo(x - w * 0.22, segY - h * 0.68);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8f3c0d'; ctx.fillRect(x - w * 0.58, segY - h * 0.06, w * 1.16, h * 0.07);
+    } else if (sp.type === 'barrier') {
+      const w = destW * 1.7, h = roadW * 0.34;
+      ctx.fillStyle = 'rgba(0,0,0,.4)';
+      ctx.beginPath(); ctx.ellipse(x, segY, w * 0.55, h * 0.12, 0, 0, 6.29); ctx.fill();
+      const stripes = 6;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 ? '#e8e4da' : '#c8352c';
+        const sx = x - w / 2 + (w / stripes) * i;
+        ctx.beginPath();
+        ctx.moveTo(sx, segY); ctx.lineTo(sx + w / stripes, segY);
+        ctx.lineTo(sx + w / stripes - w * 0.05, segY - h); ctx.lineTo(sx - w * 0.05, segY - h);
+        ctx.closePath(); ctx.fill();
+      }
+      const sh = ctx.createLinearGradient(0, segY - h, 0, segY);
+      sh.addColorStop(0, 'rgba(255,255,255,.22)'); sh.addColorStop(0.4, 'rgba(255,255,255,0)');
+      sh.addColorStop(1, 'rgba(0,0,0,.35)');
+      ctx.fillStyle = sh; ctx.fillRect(x - w / 2 - w * 0.05, segY - h, w * 1.05, h);
+      ctx.fillStyle = '#ffd75e';
+      [-0.36, 0, 0.36].forEach(f => {
+        ctx.beginPath(); ctx.arc(x + w * f, segY - h * 0.82, Math.max(1, roadW * 0.014), 0, 6.29); ctx.fill();
+      });
+    }
+  }
+
+  function drawGantry(segX, segY, roadW) {
+    const half = roadW * 1.18, top = segY - roadW * 1.05, postW = Math.max(2, roadW * 0.045);
+    ctx.fillStyle = '#232c46';
+    ctx.fillRect(segX - half - postW, top, postW, segY - top);
+    ctx.fillRect(segX + half, top, postW, segY - top);
+    const bh = roadW * 0.3;
+    const g = ctx.createLinearGradient(0, top, 0, top + bh);
+    g.addColorStop(0, '#f7b733'); g.addColorStop(1, '#e07b1f');
+    ctx.fillStyle = g;
+    ctx.fillRect(segX - half - postW, top, half * 2 + postW * 2, bh);
+    if (roadW > 46) {
+      ctx.fillStyle = '#241300'; ctx.textAlign = 'center';
+      ctx.font = '900 ' + Math.floor(bh * 0.62) + 'px system-ui';
+      ctx.fillText('CHECKPOINT +8s', segX, top + bh * 0.72);
+    }
+    for (let i = -4; i <= 4; i++) {
+      ctx.fillStyle = (i % 2 === 0) ? '#fff3c4' : '#ff5a3c';
+      ctx.beginPath();
+      ctx.arc(segX + i * half / 4.6, top - Math.max(1.5, roadW * 0.02), Math.max(1.2, roadW * 0.018), 0, 6.29);
+      ctx.fill();
+    }
+  }
+
+  function drawCar(now) {
+    const speedPct = state.speed / CFG.MAX_SPEED;
+    const bounce = Math.sin(now / 38) * speedPct * 1.6;
+    const cx = CFG.W / 2 + state.steerVis * 14;
+    const cy = CFG.H - 118 + bounce;
+    const w = 196, h = 104;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(state.driftAngle * 0.34);
+    // headlight cones onto the road
+    ctx.save();
+    ctx.rotate(-state.driftAngle * 0.34);
+    [-0.32, 0.32].forEach(f => {
+      const g = ctx.createLinearGradient(0, -h * 0.32, 0, -h * 3.4);
+      g.addColorStop(0, 'rgba(255,240,200,.20)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(w * f - 12, -h * 0.34); ctx.lineTo(w * f + 12, -h * 0.34);
+      ctx.lineTo(w * f * 2.5 + 44, -h * 3.4); ctx.lineTo(w * f * 2.5 - 44, -h * 3.4);
+      ctx.closePath(); ctx.fill();
+    });
+    ctx.restore();
+    // ground shadow + tail-light reflection streaks (wet asphalt)
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    ctx.beginPath(); ctx.ellipse(0, h * 0.46, w * 0.56, 17, 0, 0, 6.29); ctx.fill();
+    [-0.34, 0.34].forEach(f => {
+      const g = ctx.createLinearGradient(0, h * 0.3, 0, h * 1.25);
+      g.addColorStop(0, 'rgba(255,45,60,.4)'); g.addColorStop(1, 'rgba(255,45,60,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(w * f - 15, h * 0.3, 30, h * 0.95);
+    });
+    // tyres
+    ctx.fillStyle = '#0b0d12';
+    [[-0.47, 0.16], [0.47, 0.16]].forEach(p => {
+      ctx.beginPath();
+      ctx.roundRect(w * p[0] - 17, h * p[1] - 26, 34, 56, 9); ctx.fill();
+    });
+    ctx.fillStyle = 'rgba(190,205,235,.25)';
+    [[-0.47], [0.47]].forEach(p => ctx.fillRect(w * p[0] - 17, h * 0.16 - 26, 5, 56));
+    // lower body / diffuser
+    let g = ctx.createLinearGradient(0, -h * 0.1, 0, h * 0.48);
+    g.addColorStop(0, '#3d4b78'); g.addColorStop(0.5, '#232f55'); g.addColorStop(1, '#101830');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.52, h * 0.42); ctx.lineTo(-w * 0.5, -h * 0.02);
+    ctx.quadraticCurveTo(-w * 0.48, -h * 0.2, -w * 0.34, -h * 0.24);
+    ctx.lineTo(w * 0.34, -h * 0.24);
+    ctx.quadraticCurveTo(w * 0.48, -h * 0.2, w * 0.5, -h * 0.02);
+    ctx.lineTo(w * 0.52, h * 0.42);
+    ctx.quadraticCurveTo(0, h * 0.52, -w * 0.52, h * 0.42);
+    ctx.closePath(); ctx.fill();
+    // cabin / rear glass
+    g = ctx.createLinearGradient(0, -h * 0.72, 0, -h * 0.18);
+    g.addColorStop(0, '#7fa6d8'); g.addColorStop(0.35, '#2c4470'); g.addColorStop(1, '#16233f');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.33, -h * 0.2);
+    ctx.quadraticCurveTo(-w * 0.3, -h * 0.66, -w * 0.16, -h * 0.72);
+    ctx.lineTo(w * 0.16, -h * 0.72);
+    ctx.quadraticCurveTo(w * 0.3, -h * 0.66, w * 0.33, -h * 0.2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(220,238,255,.35)';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.24, -h * 0.24); ctx.lineTo(-w * 0.1, -h * 0.68);
+    ctx.lineTo(w * 0.02, -h * 0.68); ctx.lineTo(-w * 0.08, -h * 0.24);
+    ctx.closePath(); ctx.fill();
+    // roof + racing stripe
+    ctx.fillStyle = '#2a3862';
+    ctx.beginPath(); ctx.roundRect(-w * 0.19, -h * 0.78, w * 0.38, h * 0.13, 7); ctx.fill();
+    ctx.fillStyle = '#ff9a3c';
+    ctx.fillRect(-w * 0.045, -h * 0.78, w * 0.09, h * 0.13);
+    ctx.fillRect(-w * 0.045, -h * 0.24, w * 0.09, h * 0.3);
+    // spoiler
+    ctx.fillStyle = '#141c33';
+    ctx.fillRect(-w * 0.3, -h * 0.42, 9, h * 0.2);
+    ctx.fillRect(w * 0.3 - 9, -h * 0.42, 9, h * 0.2);
+    g = ctx.createLinearGradient(0, -h * 0.56, 0, -h * 0.4);
+    g.addColorStop(0, '#46598c'); g.addColorStop(1, '#1b2747');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(-w * 0.56, -h * 0.56, w * 1.12, h * 0.15, 6); ctx.fill();
+    ctx.fillStyle = '#ff9a3c';
+    ctx.fillRect(-w * 0.56, -h * 0.44, w * 1.12, 3.5);
+    // tail lights (full-width bar + clusters)
+    const braking = state.drifting || state.flash > 0;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,40,60,.95)';
+    ctx.shadowBlur = braking ? 26 : 15;
+    ctx.fillStyle = braking ? '#ff2233' : '#d81f36';
+    ctx.beginPath(); ctx.roundRect(-w * 0.47, -h * 0.13, w * 0.94, h * 0.085, 5); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,190,200,.85)';
+    ctx.fillRect(-w * 0.47, -h * 0.13, w * 0.94, 2.4);
+    // plate + exhausts
+    ctx.fillStyle = '#e8edf7';
+    ctx.beginPath(); ctx.roundRect(-27, h * 0.05, 54, 19, 3); ctx.fill();
+    ctx.fillStyle = '#16233f'; ctx.textAlign = 'center';
+    ctx.font = '900 13px system-ui';
+    ctx.fillText('APEX·G', 0, h * 0.05 + 14.5);
+    [-0.3, 0.3].forEach(f => {
+      ctx.fillStyle = '#0a0c11';
+      ctx.beginPath(); ctx.arc(w * f, h * 0.38, 10, 0, 6.29); ctx.fill();
+      ctx.strokeStyle = '#9fb2d8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(w * f, h * 0.38, 10, 0, 6.29); ctx.stroke();
+      if (state.drifting && Math.random() < 0.55) {
+        ctx.fillStyle = 'rgba(120,190,255,.8)';
+        ctx.beginPath();
+        ctx.moveTo(w * f - 6, h * 0.44); ctx.lineTo(w * f + 6, h * 0.44);
+        ctx.lineTo(w * f, h * 0.44 + 16 + Math.random() * 20);
+        ctx.closePath(); ctx.fill();
+      }
+    });
+    ctx.restore();
+    return { x: cx, y: cy, w: w, h: h };
+  }
+
+  function drawParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.max) { particles.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.spark) p.vy += 520 * dt;
+      const t = p.life / p.max;
+      if (p.spark) {
+        ctx.fillStyle = 'rgba(255,' + Math.floor(190 - t * 120) + ',70,' + (1 - t).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(215,224,240,' + (0.30 * (1 - t)).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.6 + t * 1.5), 0, 6.29); ctx.fill();
+      }
+    }
+  }
+
+  function render(now, dt) {
+    const baseSeg = segmentAt(track, state.position);
+    const basePct = (state.position % CFG.SEG_LEN) / CFG.SEG_LEN;
+    const playerSeg = segmentAt(track, state.position + CFG.PLAYER_Z);
+    const playerPct = ((state.position + CFG.PLAYER_Z) % CFG.SEG_LEN) / CFG.SEG_LEN;
+    const playerY = lerp(playerSeg.p1.world.y, playerSeg.p2.world.y, playerPct);
+    const speedPct = state.speed / CFG.MAX_SPEED;
+
+    skyOffset += playerSeg.curve * speedPct * dt * 14;
+    hillOffset += playerSeg.curve * speedPct * dt * 30;
+
+    ctx.save();
+    if (state.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * 13 * state.shake,
+                    (Math.random() - 0.5) * 10 * state.shake);
+    }
+    drawSky(now);
+
+    let maxY = CFG.H, x = 0, dx = -(baseSeg.curve * basePct);
+    const drawn = [];
+    for (let n = 0; n < CFG.DRAW_DIST; n++) {
+      const seg = track.segments[(baseSeg.index + n) % CFG.TOTAL_SEGMENTS];
+      const looped = seg.index < baseSeg.index;
+      const camZ = state.position - (looped ? track.trackLength : 0);
+      const camX = state.playerX * CFG.ROAD_W - x;
+      const camY = CFG.CAM_H + playerY;
+      const p1 = projectPoint(-x, seg.p1.world.y, seg.p1.world.z, camX - x * 0, camY, camZ);
+      const p2 = projectPoint(-(x + dx), seg.p2.world.y, seg.p2.world.z, camX, camY, camZ);
+      // projectPoint centres on worldX-camX; feed accumulated curve via worldX offsets:
+      p1.x = Math.round(CFG.W / 2 + p1.scale * (x - state.playerX * CFG.ROAD_W) * CFG.W / 2);
+      p2.x = Math.round(CFG.W / 2 + p2.scale * (x + dx - state.playerX * CFG.ROAD_W) * CFG.W / 2);
+      x += dx; dx += seg.curve;
+      seg._clip = maxY;
+      if (p1.y >= maxY || p2.y >= p1.y) { seg._drawn = false; continue; }
+      seg._drawn = true;
+      seg._p1 = p1; seg._p2 = p2;
+      drawSegment(seg, p1.x, p1.y, p1.w, p2.x, p2.y, p2.w);
+      maxY = p1.y;
+      drawn.push(seg);
+    }
+    // sprites far -> near
+    for (let n = drawn.length - 1; n >= 0; n--) {
+      const seg = drawn[n];
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, CFG.W, seg._clip); ctx.clip();
+      if (seg.checkpoint) drawGantry(seg._p1.x, seg._p1.y, seg._p1.w);
+      for (const sp of seg.sprites) {
+        if (sp.hit && !sp.scenery) continue;
+        drawSprite(sp, seg._p1.x, seg._p1.y, seg._p1.scale, seg._p1.w);
+      }
+      ctx.restore();
+    }
+    // skid smoke behind rear tyres
+    if (state.drifting && state.phase === 'playing') {
+      spawnSmoke(CFG.W / 2 - 88, CFG.H - 78, 3, 26);
+      spawnSmoke(CFG.W / 2 + 88, CFG.H - 78, 3, 26);
+    }
+    drawParticles(dt);
+    drawCar(now);
+    ctx.restore();
+
+    // vignette + crash flash
+    const vg = ctx.createRadialGradient(CFG.W / 2, CFG.H / 2, CFG.H * 0.34, CFG.W / 2, CFG.H / 2, CFG.H * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,10,.5)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, CFG.W, CFG.H);
+    if (state.flash > 0) {
+      ctx.fillStyle = 'rgba(255,60,50,' + (state.flash * 0.22).toFixed(3) + ')';
+      ctx.fillRect(0, 0, CFG.W, CFG.H);
+    }
+    drawHUD(now);
+  }
+
+  function drawHUD(now) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(6,10,24,.55)';
+    ctx.beginPath(); ctx.roundRect(10, 10, 196, 74, 12); ctx.fill();
+    ctx.fillStyle = '#9fb6e8'; ctx.font = '700 12px system-ui';
+    ctx.fillText('SCORE', 22, 32);
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 30px system-ui';
+    ctx.fillText(state.score.toLocaleString(), 22, 64);
+    ctx.fillStyle = '#ffd27a'; ctx.font = '800 14px system-ui';
+    ctx.fillText('COMBO ×' + state.combo, 122, 64);
+
+    // timer centre
+    const t = Math.max(0, state.timeLeft);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = t < 10 && state.phase === 'playing' && Math.floor(now / 300) % 2 ? '#ff5a4e' : '#ffffff';
+    ctx.font = '900 40px system-ui';
+    ctx.fillText(t.toFixed(1), CFG.W / 2, 52);
+    ctx.fillStyle = '#9fb6e8'; ctx.font = '700 11px system-ui';
+    ctx.fillText('SECONDS', CFG.W / 2, 70);
+
+    // speed + crashes right (below mute)
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(6,10,24,.55)';
+    ctx.beginPath(); ctx.roundRect(CFG.W - 122, 60, 112, 64, 12); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 27px system-ui';
+    ctx.fillText(String(Math.round(state.speed / CFG.MAX_SPEED * 238)), CFG.W - 52, 92);
+    ctx.fillStyle = '#9fb6e8'; ctx.font = '700 11px system-ui';
+    ctx.fillText('km/h', CFG.W - 22, 92);
+    ctx.font = '15px system-ui'; ctx.textAlign = 'right';
+    let hearts = '';
+    for (let i = 0; i < CFG.CRASH_MAX; i++) hearts += i < CFG.CRASH_MAX - state.crashes ? '🛡️' : '💥';
+    ctx.fillText(hearts, CFG.W - 22, 116);
+
+    if (state.drifting) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffb347'; ctx.font = '900 26px system-ui';
+      ctx.fillText('🔥 DRIFT +' + Math.floor(state.driftChain), CFG.W / 2, 118);
+      ctx.fillStyle = 'rgba(255,179,71,.85)'; ctx.font = '700 13px system-ui';
+      ctx.fillText(state.driftTime.toFixed(1) + 's — release clean for bonus', CFG.W / 2, 140);
+    }
+    if (state.messageT > 0 && state.message) {
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = Math.min(1, state.messageT * 2);
+      ctx.fillStyle = '#ffe9c4'; ctx.font = '900 24px system-ui';
+      ctx.fillText(state.message, CFG.W / 2, CFG.H * 0.3);
+      ctx.globalAlpha = 1;
+    }
+    if (state.phase === 'countdown') {
+      ctx.textAlign = 'center';
+      const n = Math.ceil(state.countdown);
+      ctx.fillStyle = n <= 0 ? '#7dff8a' : '#ffffff';
+      ctx.font = '900 92px system-ui';
+      ctx.fillText(n <= 0 ? 'GO!' : String(n), CFG.W / 2, CFG.H * 0.42);
+    }
+    if (state.phase === 'playing' && state.elapsed < 4) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(230,238,255,.9)'; ctx.font = '700 15px system-ui';
+      ctx.fillText('Drag to steer · hold DRIFT in bends', CFG.W / 2, CFG.H - 196);
+    }
+  }
+
+  /* ---- main loop: fixed-step simulation ---- */
+  let last = performance.now(), acc = 0;
+  const STEP = 1 / 120;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    readInput();
+    if (state.phase === 'countdown' || state.phase === 'playing') {
+      acc += dt;
+      while (acc >= STEP) { stepGame(state, input, STEP); acc -= STEP; }
+      handleEvents();
+    } else if (state.phase === 'ready') {
+      // idle attract: slow roll behind overlay
+      state.position = (state.position + 900 * dt) % track.trackLength;
+      state.playerX = Math.sin(now / 2600) * 0.35;
+      state.speed = 2600;
+    }
+    if (AC && engineOsc) {
+      const pct = state.speed / CFG.MAX_SPEED;
+      const on = !muted && (state.phase === 'playing' || state.phase === 'countdown');
+      engineOsc.frequency.value = 55 + pct * 165 + (state.drifting ? 26 : 0);
+      engineGain.gain.value = on ? 0.028 + pct * 0.05 : 0;
+      screechGain.gain.value = (!muted && state.drifting && state.phase === 'playing') ? 0.055 : 0;
+    }
+    render(now, dt);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -565,4 +565,6 @@
   /* ---------- boot ---------- */
   renderMap(); show('map');
   if (save.lastDaily !== today()) setTimeout(function () { toast('🎁 Daily reward waiting on the map!'); }, 800);
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

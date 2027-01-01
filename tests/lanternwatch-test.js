@@ -1,7 +1,7 @@
 /* Lanternwatch engine tests — node hidden_files/lanternwatch-test.js */
 "use strict";
 const path = require("path");
-const base = path.join(__dirname, "..", "files", "arcade", "lanternwatch");
+const base = path.join(__dirname, "..", "lanternwatch");
 const D = require(path.join(base, "data.js"));
 const E = require(path.join(base, "engine.js"));
 let pass = 0, fail = 0;

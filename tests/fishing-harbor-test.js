@@ -1,9 +1,9 @@
 /* Fishing Harbor integration tests: real WorldKit + data + core + save + harbor helpers. */
 'use strict';
 const assert=require('assert');
-const base=__dirname+'/pages-deploy/arcade/worldkit/';
+const base=__dirname+'/../arcade/worldkit/';
 const P=require(base+'persistence.js'),E=require(base+'economy.js'),C=require(base+'crew.js'),Pr=require(base+'production.js');
-const src=__dirname+'/../files/arcade/midnight-fishing/';
+const src=__dirname+'/../midnight-fishing/';
 const D=require(src+'data.js'),Core=require(src+'fishing-harbor-core.js'),
       Save=require(src+'fishing-harbor-save.js'),Harbor=require(src+'harbor.js');
 let n=0; const ok=(name,fn)=>{fn();n++;console.log(' ok',name);};

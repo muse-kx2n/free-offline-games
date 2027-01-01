@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Apex Drift: Night Circuit — G's Midnight Arcade</title>
@@ -507,6 +507,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ApexCore;
     const score = state.score;
     const isBest = score > best;
     if (isBest) { best = score; store.set('apex-drift-best', String(best)); }
+    try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'apex-drift',score:score,medal:state.checkpointsHit>=8?'gold':state.checkpointsHit>=5?'silver':state.checkpointsHit>=3?'bronze':undefined,completed:state.checkpointsHit>=3});}catch(e){}
     ovText.innerHTML = state.endReason === 'wrecked'
       ? '💥 <b>Wrecked.</b> Three hard crashes and the night is over.'
       : '⏱️ <b>Time!</b> The clock beat you this run.';

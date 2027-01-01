@@ -1,6 +1,6 @@
 /* Emberhold Defense tests — node hidden_files/emberhold-defense-test.js */
 "use strict";
-const E = require("../files/arcade/emberhold-defense/engine.js");
+const E = require("../emberhold-defense/engine.js");
 let pass = 0, fail = 0;
 function ok(cond, name) {
   if (cond) { pass++; }

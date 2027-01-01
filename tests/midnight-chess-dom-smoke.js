@@ -1,7 +1,7 @@
 // DOM smoke: load chess.js + academy.js + game.js under a fake DOM,
 // init academy, render frames, walk to Pip, interact -> opponent modal -> start game.
 const fs=require('fs'), vm=require('vm'), path=require('path');
-const dir=path.join(process.env.HOME,'workspace/goals/muse-chatgpt-game-launch/files/arcade/midnight-chess');
+const dir=path.join(__dirname,'..','midnight-chess');
 let pass=0,fail=0; const ok=(n,c)=>{c?pass++:fail++;console.log(c?'PASS':'FAIL',n);};
 function makeCtx(){ return new Proxy({canvas:null,measureText:()=>({width:60}),
   createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})},

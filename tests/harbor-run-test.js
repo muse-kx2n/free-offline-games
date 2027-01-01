@@ -3,8 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const htmlPath = path.join(__dirname, '..', 'files', 'arcade', 'harbor-run', 'index.html');
+const htmlPath = path.join(__dirname, '..', 'harbor-run', 'index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 let pass = 0, fail = 0;
 function ok(cond, name) {
   if (cond) { pass++; console.log('PASS', name); }
@@ -12,8 +13,8 @@ function ok(cond, name) {
 }
 
 // no external references
-ok(!/https?:\/\//.test(html), 'no external URLs');
-ok(!/\bsrc\s*=\s*['\"]/.test(html) && !/\bhref\s*=\s*['\"]/.test(html), 'no src/href references');
+ok(!/https?:\/\//.test(htmlNoShared), 'no external URLs');
+ok(!/\bsrc\s*=\s*['\"]/.test(htmlNoShared) && !/\bhref\s*=\s*['\"]/.test(htmlNoShared), 'no src/href references');
 
 // extract and syntax-check both scripts, load core in a sandbox
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);

@@ -1,6 +1,6 @@
 {
  "assets": [],
- "content": "route.js (5.6 km, 4 stations) + world.js (12 assignments, depot, crew, ledger) railway-world-1",
+ "content": "route.js (5.6 km, 4 stations) + world.js (12 assignments, depot, crew, ledger, fines) railway-world-1 interlocking-1",
  "engine": "canvas-2d",
  "entry": "index.html",
  "id": "nightline-express",
@@ -22,5 +22,5 @@
   "keyboard"
  ],
  "title": "Nightline Express: Railway World",
- "version": "2.0.0"
+ "version": "2.1.0"
 }

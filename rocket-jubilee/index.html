@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#070b24">
@@ -253,7 +253,7 @@ function segmentPointDistance(px, py, x1, y1, x2, y2) {
 }
 
 function endGameOver(reason) {
-  state = 'gameOver'; stateTimer = 0; streak = 0; saveBest();
+  state = 'gameOver'; stateTimer = 0; streak = 0; saveBest(); try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'rocket-jubilee',score:score,medal:round>=10?'gold':round>=7?'silver':round>=4?'bronze':undefined,completed:round>=10});}catch(e){}
   shake = Math.max(shake, 0.008 * H);
   playMiss();
   // Visible fizzle/burst where the rocket died.
@@ -353,7 +353,7 @@ function update(dt) {
     }
     if (stateTimer > 0.9) {
       if (round === 10) {
-        state = 'finale'; stateTimer = 0; finaleLit = 1;
+        state = 'finale'; stateTimer = 0; finaleLit = 1; try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'rocket-jubilee',score:score,medal:'gold',completed:true});}catch(e){}
         playFinale();
         for (let i = 0; i < 4; i++) {
           firework(W * (0.18 + 0.21 * i), H * (0.16 + 0.10 * (i % 2)), true);
@@ -674,6 +674,8 @@ function frame(now) {
 }
 resize();
 requestAnimationFrame(frame);
+
+window.__saveNow=function(){try{saveBest()}catch(e){}};/*save-guard*/
 </script>
 </body>
 </html>

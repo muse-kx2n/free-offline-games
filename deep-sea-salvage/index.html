@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Deep Sea Salvage — G's Midnight Arcade</title>
@@ -316,7 +316,7 @@ function handleEvents(){
 function endGame(){
   running=false;
   if(state.score>best){best=state.score;try{localStorage.setItem("deep-sea-salvage-best",best);}catch(e){}}
-  var won=state.status==="won";
+  var won=state.status==="won"; try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'deep-sea-salvage',score:state.score,medal:won?'gold':state.banked>=8?'silver':state.banked>=4?'bronze':undefined,completed:won});}catch(e){}
   document.getElementById("endEmoji").textContent=won?"🏆":(state.status==="lost-oxygen"?"🫧":"💥");
   document.getElementById("endTitle").textContent=won?"Salvage Complete!":(state.status==="lost-oxygen"?"Out of Oxygen":"Hull Breached");
   document.getElementById("endSub").textContent=won?"THE WRECK GIVES UP ITS GOLD":"THE ABYSS KEEPS ITS SECRETS… THIS TIME";

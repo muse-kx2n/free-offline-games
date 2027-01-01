@@ -9,16 +9,16 @@
 
   var LOCOS = [
     { id: "meridian-mk1", name: "Meridian Mk I + 5 coaches", cost: 0, unlockAfter: 0,
-      massKg: 345000, maxSpeedKph: 120, tractionCap: 0.55, serviceBrake: 0.70, emergencyBrake: 0.95,
+      massKg: 345000, lengthM: 145, maxSpeedKph: 120, tractionCap: 0.55, serviceBrake: 0.70, emergencyBrake: 0.95,
       desc: "The faithful night-mail set. Balanced in every way." },
     { id: "coastmere-dmu", name: "Coastmere DMU (3-car)", cost: 450, unlockAfter: 2,
-      massKg: 168000, maxSpeedKph: 120, tractionCap: 0.72, serviceBrake: 0.82, emergencyBrake: 1.05,
+      massKg: 168000, lengthM: 75, maxSpeedKph: 120, tractionCap: 0.72, serviceBrake: 0.82, emergencyBrake: 1.05,
       desc: "Light and eager. Stops on a sixpence, sips fuel." },
     { id: "class66-freight", name: "Class 66 + freight rake", cost: 800, unlockAfter: 5,
-      massKg: 620000, maxSpeedKph: 100, tractionCap: 0.42, serviceBrake: 0.58, emergencyBrake: 0.80,
+      massKg: 620000, lengthM: 260, maxSpeedKph: 100, tractionCap: 0.42, serviceBrake: 0.58, emergencyBrake: 0.80,
       desc: "620 tonnes of momentum. Brake early. Then brake earlier." },
     { id: "midnight-express", name: "Midnight Express set", cost: 1600, unlockAfter: 8,
-      massKg: 310000, maxSpeedKph: 140, tractionCap: 0.68, serviceBrake: 0.88, emergencyBrake: 1.10,
+      massKg: 310000, lengthM: 150, maxSpeedKph: 140, tractionCap: 0.68, serviceBrake: 0.88, emergencyBrake: 1.10,
       desc: "Brass, ink-blue and very fast brakes. The flagship." }
   ];
 
@@ -233,6 +233,16 @@
         sig.aspect = "stop"; sig.failed = true;
       }
     });
+    /* Distant signals must warn of a failed home signal: a clear distant
+       at line speed 420 m from a red home signal is not brakeable. */
+    route.signals.forEach(function (sig) {
+      if (sig.id === "S12" && (assignment.signalMode === "failed-s14" || assignment.signalMode === "failed-both")) {
+        sig.aspect = "caution"; sig.nextLimitKph = 40;
+      }
+      if (sig.id === "S18" && (assignment.signalMode === "failed-mj2" || assignment.signalMode === "failed-both")) {
+        sig.aspect = "caution"; sig.nextLimitKph = 40;
+      }
+    });
     route.notices = [assignment.brief,
       "Weather: " + assignment.weather + " — adhesion " + Math.round(route.environment.adhesion * 100) + "%.",
       "Temporary speed restriction 30 km/h, 2.48–2.96 km (wet leaves). Junction 40 km/h.",
@@ -241,15 +251,41 @@
     return route;
   }
 
-  /* Wear + fuel for a run. Deterministic from what actually happened. */
+  /* Wear + fuel for a run. Deterministic from what actually happened.
+     NE-02: meaningful sink — a hard-driven run visibly eats condition
+     and fuel, and the accrual below prices both at depot rates. */
   function runWear(save, assignment, result) {
-    var wear = 4 + assignment.massFactor * 2 + (result.emergencyUses || 0) * 2.5 +
-      Math.min(4, (result.overspeedSeconds || 0) / 15) + (result.spad ? 3 : 0);
+    var wear = 6 + assignment.massFactor * 3 + (result.emergencyUses || 0) * 4 +
+      Math.min(6, (result.overspeedSeconds || 0) / 10) + (result.spad ? 6 : 0) +
+      Math.min(4, (result.slipSeconds || 0) / 8) + Math.min(4, (result.slideSeconds || 0) / 6) +
+      (result.protectionInterventions || 0) * 3;
     if (save.crewActive && save.crewActive.shunter) wear *= 0.75;
-    var fuel = 16 + assignment.massFactor * 9 + (result.lateSeconds < 0 ? 2 : 0);
+    var fuel = 20 + assignment.massFactor * 12 + (result.lateSeconds < 0 ? 3 : 0) +
+      Math.min(5, (result.overspeedSeconds || 0) / 20);
     if (save.loco === "coastmere-dmu") fuel *= 0.65;
     return { wear: Math.round(wear * 10) / 10, fuel: Math.round(fuel) };
   }
+  /* Fines: rule-breaking costs money, not just score. Ledger-reasoned,
+     capped by balance at settle time (no debt, no negative balance). */
+  var FINES = { "spad": 45, "protection-intervention": 30, "restricted-speed": 15,
+    "recovery-speed": 15, "signal-approach": 12, "missed-stop": 10,
+    "horn": 5, "lights": 5 };
+  function fineForResult(result) {
+    var total = 0, detail = [];
+    (result.violations || []).forEach(function (v) {
+      var f = FINES[v.type] || 0;
+      if (f) { total += f; detail.push({ type: v.type, amount: f }); }
+    });
+    if (!result.violations && result.spad) { total += FINES.spad; detail.push({ type: "spad", amount: FINES.spad }); }
+    var emerg = Math.max(0, (result.emergencyUses || 0) - 1) * 8;
+    if (emerg) { total += emerg; detail.push({ type: "emergency-overuse", amount: emerg }); }
+    var over = Math.min(20, Math.floor(result.overspeedSeconds || 0));
+    if (over) { total += over; detail.push({ type: "overspeed", amount: over }); }
+    return { total: total, detail: detail };
+  }
+  /* Depot unit prices, shared by accrual + repair/refuel so the sink
+     is priced consistently. */
+  var REPAIR_PER_POINT = 2.2, FUEL_PER_POINT = 0.8;
 
   /* Settle a finished assignment through the ledger. Pure-ish: mutates save.
      result: {score, grade, credits(score credits), spad, emergencyUses, overspeedSeconds, lateSeconds, stopsMade}
@@ -283,6 +319,12 @@
         if (paid < w) save.crewActive[c.id] = false; /* unpaid crew stand down, no debt */
       }
     });
+    var fine = fineForResult(result);
+    var finesPaid = fine.total ? spend(save, fine.total, "fine:" + assignment.id) : 0;
+    /* Accrued operating cost: wear/fuel consumed this run, priced at
+       depot rates. Cash leaves later at repair/refuel; net here is the
+       honest profit after keeping the loco whole. */
+    var accrual = Math.round(wearFuel.wear * REPAIR_PER_POINT + wearFuel.fuel * FUEL_PER_POINT);
     save.done = save.done || {}; save.done[assignment.id] = true;
     save.best = save.best || {};
     if (!save.best[assignment.id] || result.score > save.best[assignment.id].score)
@@ -291,13 +333,16 @@
     if (result.score > save.bestScore) { save.bestScore = result.score; save.bestGrade = result.grade; }
     save.inspected = false;
     return { gross: gross, wages: wages, wageDetail: wageDetail, wear: wearFuel.wear,
-      fuelUsed: wearFuel.fuel, firstTime: firstTime, net: gross - wages,
+      fuelUsed: wearFuel.fuel, firstTime: firstTime,
+      fines: fine.total, finesPaid: finesPaid, fineDetail: fine.detail,
+      accrual: accrual, cashNet: gross - wages - finesPaid,
+      net: gross - wages - finesPaid - accrual,
       rank: rankFor(distinctDone(save)) };
   }
 
   function repairCost(save) {
     var missing = 100 - save.condition;
-    var cost = Math.round(missing * 1.6);
+    var cost = Math.round(missing * REPAIR_PER_POINT);
     var discount = 0;
     if (save.crew && save.crew.mechanic) discount += 0.30;
     if (has(save, "workshop")) discount += 0.25;
@@ -323,7 +368,7 @@
   }
   function refuel(save) {
     if (save.fuel >= 99.5) return { ok: false, reason: "Tanks already full." };
-    var cost = Math.round((100 - save.fuel) * 0.55);
+    var cost = Math.round((100 - save.fuel) * FUEL_PER_POINT);
     if (save.credits >= cost) {
       spend(save, cost, "fuel"); save.fuel = 100;
       return { ok: true, cost: cost, fuel: 100 };
@@ -358,7 +403,8 @@
     assignmentUnlocked: assignmentUnlocked, locoById: locoById,
     assignmentById: assignmentById, effectiveTrain: effectiveTrain,
     effectiveAdhesion: effectiveAdhesion, buildRoute: buildRoute, runWear: runWear,
-    settleAssignment: settleAssignment, repairCost: repairCost, repair: repair,
+    settleAssignment: settleAssignment, fineForResult: fineForResult,
+    repairCost: repairCost, repair: repair,
     refuel: refuel, canDepart: canDepart, dwellFor: dwellFor, aiTrainFor: aiTrainFor, clamp: clamp };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NightlineWorld = api;

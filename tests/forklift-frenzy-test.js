@@ -3,8 +3,9 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const htmlPath = path.join(__dirname, "..", "files", "arcade", "forklift-frenzy", "index.html");
+const htmlPath = path.join(__dirname, "..", "forklift-frenzy", "index.html");
 const html = fs.readFileSync(htmlPath, "utf8");
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 const m = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!m) { console.error("FAIL no script found"); process.exit(1); }
 const sandbox = { module: { exports: {} }, console };
@@ -22,8 +23,8 @@ function near(a, b, eps) { return Math.abs(a - b) <= (eps || 0.001); }
 // Constants & file hygiene
 ok(C.CFG.W === 480 && C.CFG.H === 854, "logical canvas 480x854");
 ok(C.CFG.TIME === 90, "90 second shift");
-ok(!/https?:\/\//.test(html), "no external URLs");
-ok(!/<script[^>]+src=|<link|@import|url\(/.test(html), "no external assets");
+ok(!/https?:\/\//.test(htmlNoShared), "no external URLs");
+ok(!/<script[^>]+src=|<link|@import|url\(/.test(htmlNoShared), "no external assets");
 
 // Layout determinism / randomness
 const l1 = C.createLayout(12345), l2 = C.createLayout(12345), l3 = C.createLayout(999);

@@ -5,8 +5,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const htmlPath = path.join(__dirname, '..', 'files', 'arcade', 'big-air-bmx', 'index.html');
+const htmlPath = path.join(__dirname, '..', 'big-air-bmx', 'index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 if (!scripts.length) { console.error('FAIL: no <script> found'); process.exit(1); }
 const sandbox = { module: { exports: {} }, console };
@@ -27,7 +28,7 @@ ok(G.CFG.TIME_LIMIT === 75, '75 second runs');
 ok(G.CFG.MAX_CRASHES === 3, '3 crashes ends run');
 ok(G.CFG.GRAVITY > 0 && G.CFG.MAX_SPEED > 15, 'gravity + speed sane');
 ok(G.TRICKS.tailwhip.points > G.TRICKS.barspin.points, 'tailwhip worth more than barspin');
-ok(!/https?:\/\//.test(html) && !/<script[^>]+src=/.test(html) && !/<link/.test(html),
+ok(!/https?:\/\//.test(html) && !/<script[^>]+src=/.test(htmlNoShared) && !/<link/.test(html),
    'zero external references');
 
 /* terrain generation: determinism + randomness */

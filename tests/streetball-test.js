@@ -5,12 +5,13 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const htmlPath = path.join(__dirname, "..", "files", "arcade", "streetball", "index.html");
+const htmlPath = path.join(__dirname, "..", "streetball", "index.html");
 const html = fs.readFileSync(htmlPath, "utf8");
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!match) { console.error("FAIL no script found"); process.exit(1); }
 
-const sandbox = { module: { exports: {} }, console };
+const sandbox = { module: { exports: {} }, console, window: {} };
 vm.createContext(sandbox);
 vm.runInContext(match[1], sandbox);
 const { SPEC, createBall, launchBall, stepPhysics, simulateShot } = sandbox.module.exports;
@@ -30,7 +31,7 @@ ok(SPEC.GRAVITY === 1200, "gravity 1200");
 ok(SPEC.MIN_SPEED === 650 && SPEC.MAX_SPEED === 900, "launch speed range");
 ok(SPEC.MIN_ANGLE === 48 && SPEC.MAX_ANGLE === 68, "angle clamp range");
 ok(Math.abs(SPEC.STEP - 1 / 120) < 1e-12 && SPEC.MAX_FRAME_DT === 0.05, "fixed step + dt cap");
-ok(!/https?:\/\//.test(html) && !/\bsrc=/.test(html) && !/\bhref=/.test(html), "no external references");
+ok(!/https?:\/\//.test(htmlNoShared) && !/\bsrc=/.test(htmlNoShared) && !/\bhref=/.test(htmlNoShared), "no external references");
 
 /* Known good shot scores (and swishes) */
 const good = simulateShot(850, 60, 3);

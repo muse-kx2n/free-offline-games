@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Penalty Panic — G's Midnight Arcade</title>
@@ -293,7 +293,7 @@ if (typeof document !== "undefined") (function () {
     state = "ready";
   }
   function endMatch() {
-    state = "over"; sWhistle();
+    state = "over"; sWhistle(); try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'penalty-panic',score:score,medal:goals>=8?'gold':goals>=6?'silver':goals>=4?'bronze':undefined,completed:true});}catch(e){}
     if (score > best) { best = score; store.set(best); }
     for (var j = 0; j < 90; j++) confetti.push(mkConfetti());
   }

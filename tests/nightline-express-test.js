@@ -1,7 +1,7 @@
 /* Nightline Express tests: physics, stopping distances, signals, doors, scoring, full run. */
 "use strict";
 const path = require("path");
-const base = path.join(__dirname, "..", "files", "arcade", "nightline-express");
+const base = path.join(__dirname, "..", "nightline-express");
 const ROUTE = require(path.join(base, "route.js"));
 const Sim = require(path.join(base, "sim.js"));
 const World = require(path.join(base, "world.js"));

@@ -1,4 +1,4 @@
-const D = require('../files/arcade/apex-drift-afterlight/campaign.js');
+const D = require('../apex-drift-afterlight/campaign.js');
 let pass = 0, fail = 0;
 function t(name, cond) { if (cond) { pass++; } else { fail++; console.log('FAIL', name); } }
 

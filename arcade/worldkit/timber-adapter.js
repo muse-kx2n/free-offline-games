@@ -46,6 +46,16 @@
         if (!claim.granted) {
           result.state.coins -= result.offline;
           result.state.earned -= result.offline;
+          /* deserialize already ledgered the grant; un-ledger it too so
+             the crew panel never shows money that was clawed back. */
+          var led = result.state.ledger || [];
+          for (var i = led.length - 1; i >= 0; i--) {
+            if (led[i].reason === "offline" && led[i].delta > 0) {
+              led[i].delta -= result.offline;
+              if (led[i].delta <= 0) led.splice(i, 1);
+              break;
+            }
+          }
           result.offline = 0;
           result.offlineClaim = claim;
         } else {

@@ -1,6 +1,6 @@
 /* Midnight Fishing logic + balance simulation tests. Run: node midnight-fishing-test.js */
 'use strict';
-const D = require('../files/arcade/midnight-fishing/data.js');
+const D = require('../midnight-fishing/data.js');
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  [' + extra + ']' : '')); }

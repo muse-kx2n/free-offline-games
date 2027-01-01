@@ -920,4 +920,6 @@
   }
 
   showMenu();
+
+window.__saveNow=function(){try{storeSave()}catch(e){}};/*save-guard*/
 })();

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Pocket Pool — G's Midnight Arcade</title>
@@ -684,7 +684,7 @@ if (typeof document !== 'undefined') (function() {
     state = 'over';
     if (score > bestScore) { bestScore = score; lsSet('pocketPoolBest', String(bestScore)); }
     if (tablesCleared > bestTables) { bestTables = tablesCleared; lsSet('pocketPoolBestTables', String(bestTables)); }
-    showBest();
+    showBest(); try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'pocket-pool',score:score,medal:tablesCleared>=3?'gold':tablesCleared>=2?'silver':tablesCleared>=1?'bronze':undefined,completed:tablesCleared>=1});}catch(e){}
     overlay.querySelector('h1').textContent = 'Game Over';
     overlay.querySelectorAll('p')[0].textContent = reason;
     overlay.querySelectorAll('p')[1].textContent =

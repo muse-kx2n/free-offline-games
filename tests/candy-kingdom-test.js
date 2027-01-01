@@ -1,7 +1,7 @@
 'use strict';
 /* Sugarfall Kingdom — engine tests. Run: node hidden_files/candy-kingdom-test.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const dir = path.join(__dirname, '..', 'files', 'arcade', 'candy-kingdom');
+const dir = path.join(__dirname, '..', 'candy-kingdom');
 const E = require(path.join(dir, 'engine.js'));
 let pass = 0, fail = 0;
 function ok(c, name) { if (c) { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name); } }

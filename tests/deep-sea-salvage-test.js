@@ -4,8 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const htmlPath = path.join(__dirname, "..", "files", "arcade", "deep-sea-salvage", "index.html");
+const htmlPath = path.join(__dirname, "..", "deep-sea-salvage", "index.html");
 const html = fs.readFileSync(htmlPath, "utf8");
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 const m = html.match(/<script>([\s\S]*)<\/script>/);
 if (!m) { console.error("FAIL no script found"); process.exit(1); }
 const sandbox = { module: { exports: {} }, console };
@@ -28,7 +29,7 @@ function run(state, input, seconds) {
 /* constants */
 ok(CFG.OXYGEN_MAX === 120, "oxygen is 120 seconds");
 ok(CFG.ITEMS === 12 && CFG.CARGO_MAX === 3 && CFG.HULL_MAX === 3, "12 items, cargo 3, hull 3");
-ok(!/https?:\/\/|src=|href=/.test(html.replace(/<meta[^>]*>/g, "")), "no external references");
+ok(!/https?:\/\/|src=|href=/.test(htmlNoShared.replace(/<meta[^>]*>/g, "")), "no external references");
 ok(depthM(CFG.SURFACE_Y) === 0 && depthM(CFG.SEABED_Y) > 180, "depth scale sane");
 
 /* layout determinism + random */

@@ -27,6 +27,9 @@ for (const g of manifest.games) {
   const total = fs.readdirSync(dir).reduce((a, f) => a + fs.statSync(path.join(dir, f)).size, 0);
   if (total < 3000) fail.push(`${g.slug}: STUB (${total}B < 3000B) — demote to Lab/remove from hub`);
   if (!html.includes('arcade/boot.js?v=')) fail.push(`${g.slug}: no boot.js cache-busted tag`);
+  if (!html.includes('arcade/passport.js?v=')) fail.push(`${g.slug}: no passport.js include (medals would not register)`);
+  const gameCode = fs.readdirSync(dir).filter(f=>/\.(js|html)$/.test(f)).map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('');
+  if (!gameCode.includes('submitResult')) fail.push(`${g.slug}: no Passport submitResult hook`);
   for (const m of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
     const ref = m[1].split('?')[0];
     if (/^(https?:|data:|mailto:)/.test(ref)) { fail.push(`${g.slug}: external ref ${ref}`); continue; }

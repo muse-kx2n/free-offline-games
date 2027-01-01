@@ -41,7 +41,7 @@
 
   function createState(route, opts) {
     opts = opts || {};
-    return {
+    var state = {
       route: route,
       adhesion: opts.adhesion != null ? opts.adhesion : route.environment.adhesion,
       pos: 0, v: 0, a: 0, t: 0,
@@ -60,12 +60,20 @@
       hornEvents: {}, lightsOk: null,
       dispatch: [],             // messages for UI
       finished: false, spad: false,
-      slip: 0, slipping: false, slide: false, slipSeconds: 0,
+      slip: 0, slipping: false, slide: false, slipSeconds: 0, slideSeconds: 0,
+      trainLength: opts.trainLength || route.train.lengthM || 145,
+      protectionBraking: false, protectionInterventions: 0,
+      recovery: { active: false, type: null, phase: "none", signalId: null,
+        blockIndex: null, restrictedKph: 25, restrictedUntilPos: null, startedAt: null },
+      interlocking: null,
       ai: opts.aiTrain ? { pos: opts.aiTrain.pos, v: opts.aiTrain.v || 0,
         dir: opts.aiTrain.dir || -1, length: opts.aiTrain.length || 180,
         state: opts.aiTrain.state || "approaching", loopAt: opts.aiTrain.loopAt || 3560,
+        clearing: false, tailClear: (opts.aiTrain.state || "approaching") === "in-loop",
         clearedAt: null } : null
     };
+    initInterlocking(state);
+    return state;
   }
 
   function nextSignal(state) {
@@ -77,40 +85,192 @@
     }
     return null;
   }
-  /* Block sections between signals; occupancy drives real signal logic. */
+  /* ---------- NE-02 interlocking ----------
+     Exclusive per-block authority tokens. Occupancy is the whole train
+     interval (front..tail), never just the cab: a block stays occupied
+     and its token stays held until the holder's TAIL clears it. A token
+     can be held by exactly one train; grants into an occupied or
+     other-held block are refused and counted as prevented conflicts. */
   function blockBoundaries(route) {
     var pts = [0];
     route.signals.forEach(function (sg) { if (!sg.buffer) pts.push(sg.atM); });
     pts.push(route.lengthMetres);
     return pts;
   }
-  function blocks(state) {
-    var pts = blockBoundaries(state.route), out = [];
-    for (var i = 0; i < pts.length - 1; i++) {
-      var from = pts[i], to = pts[i + 1];
-      var player = state.pos >= from && state.pos < to;
-      var ai = !!(state.ai && state.ai.state !== "in-loop" && state.ai.state !== "gone" &&
-        state.ai.pos >= from - state.ai.length && state.ai.pos < to);
-      out.push({ index: i, fromM: from, toM: to, occupiedByPlayer: player,
-        occupiedByAI: ai, occupied: player || ai });
+  function trainInterval(state, trainId) {
+    if (trainId === "player")
+      return { front: state.pos, rear: state.pos - state.trainLength,
+               lo: state.pos - state.trainLength, hi: state.pos, dir: 1 };
+    if (trainId === "ai" && state.ai && state.ai.state !== "in-loop" && state.ai.state !== "gone")
+      /* AI runs westbound: front is the low end, tail trails east. */
+      return { front: state.ai.pos, rear: state.ai.pos + state.ai.length,
+               lo: state.ai.pos, hi: state.ai.pos + state.ai.length, dir: -1 };
+    return null;
+  }
+  function overlaps(iv, from, to) { return !!iv && iv.hi > from && iv.lo < to; }
+  function initInterlocking(state) {
+    var pts = blockBoundaries(state.route);
+    state.interlocking = { nextToken: 1, denials: 0, conflictsPrevented: 0, blocks: [] };
+    for (var i = 0; i < pts.length - 1; i++)
+      state.interlocking.blocks.push({ index: i, fromM: pts[i], toM: pts[i + 1],
+        authorityTrainId: null, authorityToken: null, grantedAt: null, via: null,
+        occupiedBy: [], occupiedByPlayer: false, occupiedByAI: false, occupied: false });
+    syncOccupancy(state);
+    /* Initial authorities: each train holds the block(s) it physically
+       occupies; the player also gets the next block if the starter is
+       not failed and nobody else holds/occupies it. */
+    ["ai", "player"].forEach(function (id) {
+      state.interlocking.blocks.forEach(function (b) {
+        if (b.occupiedBy.indexOf(id) >= 0) grantAuthority(state, id, b.index, "initial");
+      });
+    });
+    grantAhead(state);
+    syncOccupancy(state);
+  }
+  function syncOccupancy(state) {
+    if (!state.interlocking) return;
+    var p = trainInterval(state, "player"), a = trainInterval(state, "ai");
+    state.interlocking.blocks.forEach(function (b) {
+      b.occupiedByPlayer = overlaps(p, b.fromM, b.toM);
+      b.occupiedByAI = overlaps(a, b.fromM, b.toM);
+      b.occupiedBy = [];
+      if (b.occupiedByPlayer) b.occupiedBy.push("player");
+      if (b.occupiedByAI) b.occupiedBy.push("ai");
+      b.occupied = b.occupiedBy.length > 0;
+    });
+  }
+  function grantAuthority(state, trainId, blockIndex, via) {
+    var b = state.interlocking.blocks[blockIndex];
+    if (!b) return { ok: false, reason: "No such block" };
+    if (b.authorityTrainId === trainId)
+      return { ok: true, token: b.authorityToken, block: b, idempotent: true };
+    syncOccupancy(state);
+    var otherOccupies = b.occupiedBy.some(function (id) { return id !== trainId; });
+    if (b.authorityTrainId || otherOccupies) {
+      state.interlocking.denials++; state.interlocking.conflictsPrevented++;
+      return { ok: false, block: b,
+        reason: "Block " + b.fromM + "–" + b.toM + " m is " +
+          (b.authorityTrainId ? "held by " + b.authorityTrainId : "occupied") };
     }
-    return out;
+    b.authorityTrainId = trainId;
+    b.authorityToken = "AUTH-" + (state.interlocking.nextToken++);
+    b.grantedAt = state.t; b.via = via || "signal";
+    return { ok: true, token: b.authorityToken, block: b };
+  }
+  /* Public token request (dispatch / tests). Same exclusivity rules. */
+  function requestBlockAuthority(state, trainId, blockIndex, via) {
+    return grantAuthority(state, trainId, blockIndex, via || "dispatch");
+  }
+  function tailClearsBlock(state, trainId, b) {
+    var iv = trainInterval(state, trainId);
+    if (!iv) return true; /* in loop / gone: clear of the main line */
+    return iv.dir > 0 ? iv.rear >= b.toM : iv.rear <= b.fromM;
+  }
+  /* Release only on tail clearance (or when fully clear of the main
+     line). A front crossing the boundary never frees the block. */
+  function releaseAuthority(state, trainId, blockIndex, force) {
+    var b = state.interlocking.blocks[blockIndex];
+    if (!b || b.authorityTrainId !== trainId) return false;
+    if (!force && !tailClearsBlock(state, trainId, b)) return false;
+    b.authorityTrainId = null; b.authorityToken = null; b.grantedAt = null; b.via = null;
+    return true;
+  }
+  function signalGoverningBlock(state, blockIndex) {
+    var b = state.interlocking.blocks[blockIndex];
+    if (!b) return null;
+    for (var i = 0; i < state.route.signals.length; i++)
+      if (!state.route.signals[i].buffer && Math.abs(state.route.signals[i].atM - b.fromM) < 1)
+        return state.route.signals[i];
+    return null;
+  }
+  /* Grant the player the next block ahead (one-block lookahead) unless
+     its signal is failed-and-unauthorised or another train holds it.
+     Grant the departing AI its next westbound block the same way. */
+  function grantAhead(state) {
+    if (!state.interlocking) return;
+    var bs = state.interlocking.blocks, i, b;
+    /* player: current block (cab end) + one-block lookahead */
+    if (!(state.recovery && state.recovery.active && state.recovery.phase !== "restricted")) {
+      var current = -1;
+      for (i = 0; i < bs.length; i++) if (bs[i].toM > state.pos) { current = i; break; }
+      [current, current + 1].forEach(function (idx) {
+        if (idx < 0 || idx >= bs.length) return;
+        b = bs[idx];
+        var sig = signalGoverningBlock(state, idx);
+        var failedUnauth = sig && sig.failed &&
+          !(state.signalState[sig.id] && state.signalState[sig.id].authorised);
+        if (!failedUnauth && !b.authorityTrainId && !b.occupiedByAI)
+          grantAuthority(state, "player", idx, "signal");
+      });
+    }
+    if (state.ai && state.ai.state === "departing") {
+      for (i = bs.length - 1; i >= 0; i--) {
+        b = bs[i];
+        if (b.fromM >= state.ai.pos + state.ai.length) continue;
+        if (b.toM <= state.ai.pos && !b.authorityTrainId && !b.occupiedByPlayer)
+          grantAuthority(state, "ai", i, "signal");
+        break;
+      }
+    }
+  }
+  function updateInterlocking(state) {
+    if (!state.interlocking) initInterlocking(state);
+    syncOccupancy(state);
+    /* Tail-clear releases. */
+    state.interlocking.blocks.forEach(function (b) {
+      if (b.authorityTrainId && tailClearsBlock(state, b.authorityTrainId, b) &&
+          b.occupiedBy.indexOf(b.authorityTrainId) < 0)
+        releaseAuthority(state, b.authorityTrainId, b.index);
+    });
+    grantAhead(state);
+    syncOccupancy(state);
+  }
+  function blocks(state) {
+    updateInterlocking(state);
+    return state.interlocking.blocks.map(function (b) {
+      return { index: b.index, fromM: b.fromM, toM: b.toM,
+        occupiedByPlayer: b.occupiedByPlayer, occupiedByAI: b.occupiedByAI,
+        occupied: b.occupied, occupiedBy: b.occupiedBy.slice(),
+        authorityTrainId: b.authorityTrainId, authorityToken: b.authorityToken, via: b.via };
+    });
   }
   function blockAfterSignal(state, sig) {
     var bs = blocks(state);
     for (var i = 0; i < bs.length; i++) if (bs[i].fromM >= sig.atM - 1) return bs[i];
     return null;
   }
+  function validateInterlocking(state) {
+    updateInterlocking(state);
+    var doubleOccupied = [], unauthorised = [], tokens = {}, duplicateTokens = [];
+    state.interlocking.blocks.forEach(function (b) {
+      if (b.occupiedBy.length > 1) doubleOccupied.push(b.index);
+      b.occupiedBy.forEach(function (id) {
+        if (b.authorityTrainId !== id) unauthorised.push({ block: b.index, trainId: id });
+      });
+      if (b.authorityToken) {
+        if (tokens[b.authorityToken]) duplicateTokens.push(b.authorityToken);
+        tokens[b.authorityToken] = b.index;
+      }
+    });
+    return { ok: doubleOccupied.length === 0 && duplicateTokens.length === 0,
+      doubleOccupied: doubleOccupied, duplicateTokens: duplicateTokens,
+      unauthorisedOccupancy: unauthorised,
+      denials: state.interlocking.denials,
+      conflictsPrevented: state.interlocking.conflictsPrevented };
+  }
   function aiConflict(state) {
     return !!(state.ai && state.ai.state === "approaching");
   }
   function effectiveAspect(state, sig) {
     var st = state.signalState[sig.id];
-    if (sig.failed && st && st.authorised) return "restricted";
     if (sig.buffer) return sig.aspect;
-    /* Occupied block ahead forces stop — signals are logic, not decoration. */
     var blk = blockAfterSignal(state, sig);
-    if (blk && blk.occupiedByAI) return "stop";
+    /* Another train holding/occupying the block ahead forces stop,
+       failed signal or not — authority is exclusive. */
+    if (blk && (blk.occupiedByAI || blk.authorityTrainId === "ai")) return "stop";
+    if (sig.failed && st && st.authorised && blk && blk.authorityTrainId === "player")
+      return "restricted";
+    if (sig.failed) return "stop";
     return sig.aspect;
   }
   function requiredStations(state) {
@@ -157,17 +317,97 @@
     return { grade: "Missed platform", points: 0 };
   }
 
+  /* ---------- SPAD / emergency-stop recovery ----------
+     Either event puts the train into recovery: traction inhibited and
+     brakes applied until stopped, then the driver must report to
+     dispatch (acknowledgeRecovery). Dispatch grants authority for the
+     block(s) involved only if no other train holds/occupies them, and
+     the train proceeds at restricted 25 km/h until its tail clears
+     the incident block. No silent drive-away from a SPAD. */
+  function startRecovery(state, type, signalId, blockIndex) {
+    if (state.recovery.active && state.recovery.type === "spad") return;
+    state.recovery = { active: true, type: type, phase: state.v > 0.01 ? "awaiting-stop" : "awaiting-ack",
+      signalId: signalId || null, blockIndex: blockIndex != null ? blockIndex : null,
+      restrictedKph: 25, restrictedUntilPos: null, startedAt: state.t, speedWarned: false };
+  }
+  function acknowledgeRecovery(state) {
+    var r = state.recovery;
+    if (!r.active) return { ok: false, reason: "No recovery in progress" };
+    if (state.v > 0.01) return { ok: false, reason: "Bring the train to a stand first" };
+    if (state.emergency) return { ok: false, reason: "Release the emergency brake, then report to dispatch" };
+    updateInterlocking(state);
+    /* Authority for every block the train physically occupies, plus the
+       incident block, is required before moving again. */
+    var need = state.interlocking.blocks.filter(function (b) { return b.occupiedByPlayer; })
+      .map(function (b) { return b.index; });
+    if (r.blockIndex != null && need.indexOf(r.blockIndex) < 0) need.push(r.blockIndex);
+    for (var i = 0; i < need.length; i++) {
+      var g = grantAuthority(state, "player", need[i], "recovery");
+      if (!g.ok) return { ok: false, reason: "Dispatch cannot authorise recovery: " + g.reason +
+        ". Wait for the section to clear." };
+    }
+    r.phase = "restricted";
+    var blk = r.blockIndex != null ? state.interlocking.blocks[r.blockIndex] : null;
+    r.restrictedUntilPos = blk ? blk.toM + state.trainLength : state.pos + 150;
+    state.dispatch.push({ at: state.t, text: "Recovery authorised at restricted 25 km/h" });
+    return { ok: true, restrictedKph: 25, type: r.type };
+  }
+  function updateRecovery(state) {
+    var r = state.recovery;
+    if (!r.active) return;
+    if (r.phase === "awaiting-stop" && state.v <= 0.01) r.phase = "awaiting-ack";
+    if (r.phase === "restricted") {
+      if (state.v * KPH > 28 && !r.speedWarned) {
+        r.speedWarned = true;
+        state.violations.push({ type: "recovery-speed", atM: state.pos,
+          detail: "Exceeded restricted speed during recovery" });
+      }
+      if (state.pos - state.trainLength >= (r.restrictedUntilPos || 0) - state.trainLength &&
+          state.pos >= (r.restrictedUntilPos || 0)) {
+        state.recovery = { active: false, type: null, phase: "complete", signalId: null,
+          blockIndex: null, restrictedKph: 25, restrictedUntilPos: null, startedAt: r.startedAt };
+      }
+    }
+  }
+
   /* One fixed step. input: {throttle 0..1, brake 0..1, emergency bool} */
   function step(state, input, dt) {
     dt = dt || DT;
     var route = state.route, train = route.train;
+    updateInterlocking(state);
     state.reverser = input.reverser != null ? input.reverser : state.reverser;
     /* Door interlock + reverser: no traction with doors open or reverser not Forward. */
     state.throttle = (state.doorsOpen || state.reverser !== 1) ? 0 : clamp(input.throttle || 0, 0, 1);
     state.brake = clamp(input.brake != null ? input.brake : 0, 0, 1);
-    if (input.emergency && !state.emergency && state.v > 0.5) state.emergencyUses++;
+    if (input.emergency && !state.emergency && state.v > 0.5) {
+      state.emergencyUses++;
+      startRecovery(state, "emergency", null, null);
+    }
     state.emergency = !!input.emergency;
     if (state.emergency) { state.brake = 1; state.throttle = 0; }
+    /* Recovery: no traction and brakes held until stopped + dispatch ack. */
+    if (state.recovery.active && state.recovery.phase !== "restricted") {
+      state.throttle = 0;
+      if (state.v > 0.01) state.brake = Math.max(state.brake, 0.9);
+    }
+    /* ATP conflict protection: if the next block is held/occupied by
+       the opposing train, brake for its boundary in good time. The
+       hard clamp after integration guarantees no double occupancy
+       even if the driver ignores every signal. */
+    state.protectionBraking = false;
+    var conflictBlock = null;
+    for (var ci = 0; ci < state.interlocking.blocks.length; ci++) {
+      var cb = state.interlocking.blocks[ci];
+      if (cb.fromM > state.pos) { conflictBlock = cb; break; }
+    }
+    if (conflictBlock && (conflictBlock.authorityTrainId === "ai" || conflictBlock.occupiedByAI)) {
+      var distToConflict = conflictBlock.fromM - state.pos;
+      var emergDecel = Math.max(0.2, train.emergencyBrake * state.adhesion * 0.85);
+      if (state.v > 0.01 && distToConflict <= stoppingDistance(state.v, emergDecel) + 20) {
+        state.protectionBraking = true;
+        state.throttle = 0; state.brake = 1;
+      }
+    }
 
     var grade = gradeAt(route, state.pos);
     var rolling = state.v > 0 ? 0.008 : 0;
@@ -186,6 +426,7 @@
     var brakeDemand = brakeDecel(train, state.brake, state.emergency, state.adhesion);
     var brakeLimit = 0.92 * state.adhesion;
     state.slide = brakeDemand > brakeLimit + 0.01 && state.v > 2;
+    if (state.slide) state.slideSeconds += dt;
     var brakeEff = Math.min(brakeDemand, brakeLimit * (state.slide ? 0.88 : 1));
     var target = demand - brakeEff - G * grade - rolling - aero;
     if (state.v === 0 && target < 0) target = 0; // brakes/grade hold the train, no roll-back
@@ -200,6 +441,18 @@
     state.pos += (state.v + vNext) / 2 * dt;
     state.v = vNext;
     state.t += dt;
+    /* ATP hard clamp: never enter a block held/occupied by the AI. */
+    if (conflictBlock && (conflictBlock.authorityTrainId === "ai" || conflictBlock.occupiedByAI) &&
+        prevPos < conflictBlock.fromM && state.pos >= conflictBlock.fromM) {
+      state.pos = conflictBlock.fromM - 1;
+      if (state.v > 0) {
+        state.protectionInterventions++;
+        state.violations.push({ type: "protection-intervention", atM: conflictBlock.fromM,
+          detail: "ATP stopped the train before an occupied block" });
+        startRecovery(state, "protection", null, conflictBlock.index);
+      }
+      state.v = 0; state.a = 0;
+    }
 
     /* Controlled opposing AI train: approaches the Meridian passing loop,
        occupies the junction block (forcing MJ2 red), then clears into the
@@ -207,18 +460,49 @@
     if (state.ai) {
       var ai = state.ai;
       if (ai.state === "approaching") {
-        var distToLoop = ai.pos - ai.loopAt;
-        var targetV = distToLoop > 500 ? 11 : Math.max(1.2, distToLoop / 55);
+        /* Clear point is where the TAIL passes the loop fouling point,
+           not where the cab reaches it. Until then the junction block
+           stays occupied and AI-held. */
+        var clearFront = ai.loopAt - ai.length;
+        var distToClear = ai.pos - clearFront;
+        var targetV = distToClear > 500 ? 11 : Math.max(1.2, distToClear / 55);
         ai.v += clamp(targetV - ai.v, -0.35 * dt, 0.25 * dt);
         ai.pos -= ai.v * dt;
-        if (ai.pos <= ai.loopAt) { ai.pos = ai.loopAt; ai.v = 0; ai.state = "in-loop"; ai.clearedAt = state.t; }
-      } else if (ai.state === "in-loop" && state.pos > 4050) {
-        ai.state = "departing";
+        ai.clearing = ai.pos <= ai.loopAt;
+        if (ai.pos <= clearFront) {
+          ai.pos = clearFront; ai.v = 0; ai.state = "in-loop";
+          ai.tailClear = true; ai.clearedAt = state.t;
+        }
+      } else if (ai.state === "in-loop" && state.pos - state.trainLength > 4050) {
+        /* Depart only once the player's tail has cleared the junction
+           and dispatch can grant the AI the junction token. */
+        var junction = state.interlocking.blocks.filter(function (b) {
+          return b.fromM === 3300; })[0];
+        if (junction && !junction.authorityTrainId && !junction.occupiedByPlayer &&
+            grantAuthority(state, "ai", junction.index, "dispatch").ok)
+          ai.state = "departing";
       } else if (ai.state === "departing") {
-        ai.v = Math.min(14, ai.v + 0.3 * dt);
-        ai.pos -= ai.v * dt;
+        /* Westbound block entry needs the token for the next block;
+           hold at the boundary if the player holds/occupies it. */
+        var nextWest = null;
+        for (var wi = state.interlocking.blocks.length - 1; wi >= 0; wi--) {
+          if (state.interlocking.blocks[wi].toM <= ai.pos) {
+            nextWest = state.interlocking.blocks[wi]; break;
+          }
+        }
+        var canEnter = !nextWest || nextWest.authorityTrainId === "ai" ||
+          (!nextWest.authorityTrainId && !nextWest.occupiedByPlayer &&
+           grantAuthority(state, "ai", nextWest.index, "signal").ok);
+        if (canEnter) {
+          ai.v = Math.min(14, ai.v + 0.3 * dt);
+          ai.pos -= ai.v * dt;
+          if (nextWest && ai.pos < nextWest.toM && nextWest.authorityTrainId !== "ai") {
+            ai.pos = nextWest.toM; ai.v = 0; /* hard clamp, no double occupancy */
+          }
+        } else ai.v = Math.max(0, ai.v - 0.5 * dt);
         if (ai.pos < 600) ai.state = "gone";
       }
+      updateInterlocking(state);
     }
 
     /* Comfort sampling while moving. */
@@ -244,6 +528,8 @@
         if (asp === "stop" && !sig.buffer) {
           state.spad = true;
           state.violations.push({ type: "spad", atM: sig.atM, detail: "Passed signal " + sig.id + " at danger" });
+          var spadBlock = blockAfterSignal(state, sig);
+          startRecovery(state, "spad", sig.id, spadBlock ? spadBlock.index : null);
         }
         if (asp === "restricted" && kph > 28)
           state.violations.push({ type: "restricted-speed", atM: sig.atM, detail: "Restricted authority exceeded (" + Math.round(kph) + " km/h)" });
@@ -257,6 +543,8 @@
       state.pos = Math.min(state.pos, route.lengthMetres - 60);
       if (state.v > 0) { state.v = 0; state.a = 0; }
     }
+    updateInterlocking(state);
+    updateRecovery(state);
     return state;
   }
 
@@ -295,17 +583,23 @@
     if (state.v > 0.01) return { ok: false, reason: "Stop before " + sig.id + " first" };
     if (sig.atM - state.pos > 120) return { ok: false, reason: "Draw up closer to " + sig.id };
     var blkA = blockAfterSignal(state, sig);
-    if (blkA && blkA.occupiedByAI) return { ok: false, reason: "Section occupied — opposing train is clearing into the Meridian loop. Wait for dispatch." };
+    if (blkA && (blkA.occupiedByAI || blkA.authorityTrainId === "ai"))
+      return { ok: false, reason: "Section occupied — opposing train is clearing into the Meridian loop. Wait for dispatch." };
+    var grant = blkA ? grantAuthority(state, "player", blkA.index, "dispatch:" + sig.id)
+                     : { ok: true, token: null };
+    if (!grant.ok) return { ok: false, reason: "Dispatch cannot grant authority: " + grant.reason };
     var st = state.signalState[sig.id] || (state.signalState[sig.id] = {});
-    st.authorised = true;
-    return { ok: true, signal: sig, restrictedKph: 25 };
+    st.authorised = true; st.authorityToken = grant.token;
+    return { ok: true, signal: sig, restrictedKph: 25, token: grant.token };
   }
 
   /* Score per handoff: safety 40, speed 20, stops 15, timetable 15, comfort 10. */
   function score(state) {
     var safety = state.spad ? 0 : 40;
     state.violations.forEach(function (v) {
-      safety -= v.type === "spad" ? 40 : v.type === "restricted-speed" ? 10 : (v.type === "horn" || v.type === "lights") ? 3 : 6;
+      safety -= v.type === "spad" ? 40 : v.type === "protection-intervention" ? 15 :
+        (v.type === "restricted-speed" || v.type === "recovery-speed") ? 10 :
+        (v.type === "horn" || v.type === "lights") ? 3 : 6;
     });
     if (state.emergencyUses > 1) safety -= Math.min(8, (state.emergencyUses - 1) * 4);
     safety = Math.max(0, safety);
@@ -340,7 +634,10 @@
               nextStation: nextStation, requiredStations: requiredStations, nextRestriction: nextRestriction, stopGrade: stopGrade,
               step: step, advance: advance, releaseDoors: releaseDoors, closeDoors: closeDoors,
               requestAuthority: requestAuthority, score: score, blocks: blocks,
-              blockAfterSignal: blockAfterSignal, aiConflict: aiConflict };
+              blockAfterSignal: blockAfterSignal, aiConflict: aiConflict,
+              trainInterval: trainInterval, requestBlockAuthority: requestBlockAuthority,
+              releaseAuthority: releaseAuthority, validateInterlocking: validateInterlocking,
+              updateInterlocking: updateInterlocking, acknowledgeRecovery: acknowledgeRecovery };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NightlineSim = api;
 })(typeof window !== "undefined" ? window : this);

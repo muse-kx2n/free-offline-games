@@ -1,7 +1,7 @@
 'use strict';
 /* Midnight Diner — engine tests. Run: node hidden_files/midnight-diner-test.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const cand = [path.join(__dirname, '..', 'files', 'arcade', 'midnight-diner'),
+const cand = [path.join(__dirname, '..', 'midnight-diner'),
               path.join(__dirname, '..', 'midnight-diner')];
 const dir = cand.find(d => fs.existsSync(path.join(d, 'engine.js'))) || cand[0];
 const E = require(path.join(dir, 'engine.js'));

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Harbor Run: Storm Wake — G's Midnight Arcade</title>
@@ -715,6 +715,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HarborCore
       best = state.score;
       try { localStorage.setItem('harbor-run-best', String(best)); } catch (e) {}
     }
+    try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'harbor-run',score:state.score,medal:state.finished?'gold':state.score>=2000?'silver':state.score>=1000?'bronze':undefined,completed:state.finished});}catch(e){}
     blurbEl.textContent = state.finished
       ? 'You beat the storm and crossed the finish. The harbour lights are yours.'
       : (state.hull <= 0 ? 'The hull gave up in the swell. The harbour keeps its secrets tonight.'

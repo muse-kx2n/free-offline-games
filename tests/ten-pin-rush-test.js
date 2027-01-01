@@ -2,8 +2,9 @@
 /* Ten Pin Rush tests: extract the game's own core script and exercise it. */
 const fs = require("fs");
 const path = require("path");
-const htmlPath = path.join(__dirname, "..", "files", "arcade", "ten-pin-rush", "index.html");
+const htmlPath = path.join(__dirname, "..", "ten-pin-rush", "index.html");
 const html = fs.readFileSync(htmlPath, "utf8");
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 if (!scripts.length) { console.error("FAIL no script found"); process.exit(1); }
 const core = eval(scripts[0] + ";TenPinCore");
@@ -21,7 +22,7 @@ ok("90 second rush", CFG.TIME === 90);
 ok("portrait logical canvas", CFG.W === 480 && CFG.H === 854);
 ok("ball bigger than pin", CFG.BALL_R > CFG.PIN_R);
 ok("speed range sane", CFG.MIN_SPEED < CFG.MAX_SPEED && CFG.MAX_SPEED <= 12);
-ok("no external references", !/https?:\/\/|\bsrc\s*=|\bhref\s*=|@import|url\(/.test(html));
+ok("no external references", !/https?:\/\/|\bsrc\s*=|\bhref\s*=|@import|url\(/.test(htmlNoShared));
 
 /* rack geometry */
 const rack = core.createRack(7);

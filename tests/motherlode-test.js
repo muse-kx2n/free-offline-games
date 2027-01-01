@@ -1,7 +1,7 @@
 /* Motherlode Mine — Deep Mining World tests. Run: node motherlode-test.js */
 "use strict";
 const path = require("path");
-const E = require(path.join(__dirname, "..", "files", "arcade", "motherlode-mine", "engine.js"));
+const E = require(path.join(__dirname, "..", "motherlode-mine", "engine.js"));
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {

@@ -704,4 +704,6 @@ window.MidnightChess={save:save,persist:persist,showTab:showTab,showModal:showMo
 
 renderLists();syncFreeDefaults();
 if(window.ChessAcademy)window.ChessAcademy.init();
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

@@ -7,7 +7,7 @@
     title: "The Harbour Night Mail",
     service: "2N41 · Northgate → Coastmere",
     lengthMetres: 5550,
-    train: { id: "meridian-mk1", name: "Meridian Mk I + 5 coaches", massKg: 345000,
+    train: { id: "meridian-mk1", name: "Meridian Mk I + 5 coaches", massKg: 345000, lengthM: 145,
              maxSpeedKph: 120, tractionCap: 0.55, serviceBrake: 0.70, emergencyBrake: 0.95 },
     environment: { timeOfDay: "night", weather: "light-rain", adhesion: 0.85, visibilityM: 1400 },
     // gradePercent: + uphill. speedLimitKph: posted line speed.

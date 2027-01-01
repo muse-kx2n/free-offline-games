@@ -458,4 +458,6 @@
   });
 
   renderMap();
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

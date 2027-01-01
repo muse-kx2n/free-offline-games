@@ -1,8 +1,9 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const htmlPath = path.join(__dirname, '..', 'files', 'arcade', 'pocket-pool', 'index.html');
+const htmlPath = path.join(__dirname, '..', 'pocket-pool', 'index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 
 let pass = 0, fail = 0;
 function check(name, cond, detail) {
@@ -11,8 +12,8 @@ function check(name, cond, detail) {
 }
 
 /* No external assets */
-check('no external http(s) references', !/https?:\/\//.test(html));
-check('no src=/href= assets', !/<(script|link|img|audio|video)[^>]*\b(src|href)\s*=/.test(html));
+check('no external http(s) references', !/https?:\/\//.test(htmlNoShared));
+check('no src=/href= assets', !/<(script|link|img|audio|video)[^>]*\b(src|href)\s*=/.test(htmlNoShared));
 
 /* Extract and load the game script (it exports pure physics under Node) */
 const m = html.match(/<script>([\s\S]*?)<\/script>/);

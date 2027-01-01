@@ -1,4 +1,4 @@
-const E = require("../files/arcade/timber-empire/engine.js");
+const E = require("../timber-empire/engine.js");
 let pass = 0, fail = 0;
 function ok(cond, name) { if (cond) { pass++; } else { fail++; console.log("FAIL:", name); } }
 function sim(s, seconds, input) {

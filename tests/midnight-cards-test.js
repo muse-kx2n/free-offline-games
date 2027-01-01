@@ -1,7 +1,7 @@
 'use strict';
 /* Midnight Cards — engine tests. Run: node hidden_files/midnight-cards-test.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const dir = path.join(__dirname, '..', 'files', 'arcade', 'midnight-cards');
+const dir = path.join(__dirname, '..', 'midnight-cards');
 const E = require(path.join(dir, 'engine.js'));
 let pass = 0, fail = 0;
 function ok(c, name) { if (c) { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name); } }

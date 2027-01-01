@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Streetball: Buzzer Beater — G's Midnight Arcade</title>
@@ -312,7 +312,7 @@ function update(dt) {
     if (timeLeft <= 0) {
       timeLeft = 0;
       if (score > best) { best = score; saveBest(); }
-      state = "gameover"; stateTime = 0; sfx.buzzer();
+      state = "gameover"; stateTime = 0; sfx.buzzer(); try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'streetball',score:score,medal:score>=30?'gold':score>=18?'silver':score>=8?'bronze':undefined,completed:makes>=3});}catch(e){}
     }
   }
   if (shake > 0) shake = Math.max(0, shake - dt * 14);
@@ -620,6 +620,8 @@ function frame(ts) {
 }
 requestAnimationFrame(frame);
 }
+
+window.__saveNow=function(){try{saveBest()}catch(e){}};/*save-guard*/
 </script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const html = fs.readFileSync(path.join(__dirname, "..", "files", "arcade", "penalty-panic", "index.html"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "..", "penalty-panic", "index.html"), "utf8");
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 
 let pass = 0, fail = 0;
 function ok(cond, name) {
@@ -10,8 +11,8 @@ function ok(cond, name) {
 }
 
 /* no external references */
-ok(!/https?:\/\//.test(html), "no external URLs");
-ok(!/\bsrc=/.test(html) && !/\bhref=/.test(html), "no src/href references");
+ok(!/https?:\/\//.test(htmlNoShared), "no external URLs");
+ok(!/\bsrc=/.test(htmlNoShared) && !/\bhref=/.test(htmlNoShared), "no src/href references");
 
 /* extract script and load core */
 const m = html.match(/<script>([\s\S]*?)<\/script>/);

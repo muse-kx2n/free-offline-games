@@ -757,4 +757,6 @@
   });
 
   buildBoard(); buildDice(); buildColorPick(); applyLook(); checkMedals(); refreshMenu();
+
+window.__saveNow=function(){try{saveProfile();saveResume()}catch(e){}};/*save-guard*/
 })();

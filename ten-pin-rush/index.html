@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Ten Pin Rush — G's Midnight Arcade</title>
@@ -528,7 +528,7 @@ function finishThrow(){
   if(res.kind==="strike"){S.strikes++;S.msg="STRIKE! 🎳";S.shake=9;SFX.strike();
     burst(head.x,head.y-30,"#ffd94d",42);burst(head.x,head.y-30,"#ff4fc3",26);
     if(navigator.vibrate)navigator.vibrate([60,40,90]);}
-  else if(res.kind==="spare"){S.spares++;S.msg="SPARE! ✨";SFX.spare();burst(head.x,head.y-26,"#7df0ff",30);}
+  else if(res.kind==="spare"){S.spares++;S.msg="SPARE! ✨";SFX.spare(); try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'ten-pin-rush',score:S.score,medal:S.score>=1200?'gold':S.score>=700?'silver':S.score>=350?'bronze':undefined,completed:true});}catch(e){}burst(head.x,head.y-26,"#7df0ff",30);}
   else if(res.kind==="gutter"){S.msg="GUTTER 😬";SFX.gutter();}
   else if(down.length===0){S.msg="MISS";SFX.gutter();}
   else S.msg=down.length+" PIN"+(down.length>1?"S":"");

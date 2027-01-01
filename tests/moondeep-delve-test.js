@@ -1,4 +1,4 @@
-const fs=require("fs");const E=require(fs.existsSync(__dirname+"/../moondeep-delve/engine.js")?"../moondeep-delve/engine.js":"../files/arcade/moondeep-delve/engine.js");
+const fs=require("fs");const E=require(fs.existsSync(__dirname+"/../moondeep-delve/engine.js")?"../moondeep-delve/engine.js":"../moondeep-delve/engine.js");
 let pass=0,fail=0;function ok(c,m){if(c){pass++;}else{fail++;console.log("FAIL",m);}}
 // generation connectivity all biomes/boss floors
 for(let f=1;f<=15;f++){const m=E.generateFloor("test-seed",f);

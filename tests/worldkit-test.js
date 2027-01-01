@@ -4,8 +4,8 @@
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
-const WK = path.join(ROOT, "hidden_files/pages-deploy/arcade/worldkit");
-const SRC = path.join(ROOT, "files/arcade/worldkit");
+const WK = path.join(ROOT, "arcade/worldkit");
+const SRC = path.join(ROOT, "arcade/worldkit");
 const P = require(path.join(WK, "persistence.js"));
 const E = require(path.join(WK, "economy.js"));
 const C = require(path.join(WK, "crew.js"));
@@ -243,7 +243,7 @@ for (const f of ["persistence.js", "economy.js", "crew.js", "production.js",
 
 /* ---------- adapters against the real engines ---------- */
 {
-  const Timber = require(path.join(ROOT, "files/arcade/timber-empire/engine.js"));
+  const Timber = require(path.join(ROOT, "timber-empire/engine.js"));
   const TimberAdapter = require(path.join(WK, "timber-adapter.js"));
   const storage = P.memoryStorage();
   const wk = TimberAdapter.attach(Timber, { storage, cooldownMs: 0 });
@@ -261,7 +261,7 @@ for (const f of ["persistence.js", "economy.js", "crew.js", "production.js",
   ok(cap.mul <= 8, "timber price surface within x8 cap: " + cap.mul);
 }
 {
-  const Motherlode = require(path.join(ROOT, "files/arcade/motherlode-mine/engine.js"));
+  const Motherlode = require(path.join(ROOT, "motherlode-mine/engine.js"));
   const MotherlodeAdapter = require(path.join(WK, "motherlode-adapter.js"));
   const storage = P.memoryStorage();
   const wk = MotherlodeAdapter.attach(Motherlode, { storage, cooldownMs: 0 });
@@ -282,14 +282,14 @@ for (const f of ["persistence.js", "economy.js", "crew.js", "production.js",
 
 /* ---------- WK-05 wiring smoke: games boot through adapters ---------- */
 {
-  const Timber = require(path.join(ROOT, "files/arcade/timber-empire/engine.js"));
+  const Timber = require(path.join(ROOT, "timber-empire/engine.js"));
   const TimberAdapter = require(path.join(WK, "timber-adapter.js"));
-  const Mine = require(path.join(ROOT, "files/arcade/motherlode-mine/engine.js"));
+  const Mine = require(path.join(ROOT, "motherlode-mine/engine.js"));
   const MineAdapter = require(path.join(WK, "motherlode-adapter.js"));
 
   /* index.html includes worldkit in README order, source and deploy */
   for (const [game, adapter] of [["timber-empire", "timber-adapter"], ["motherlode-mine", "motherlode-adapter"]]) {
-    for (const base of ["files/arcade", "hidden_files/pages-deploy"]) {
+    for (const base of ["."]) {
       const html = fs.readFileSync(path.join(ROOT, base, game, "index.html"), "utf8");
       const order = ["../arcade/passport.js", "../arcade/worldkit/persistence.js",
         "../arcade/worldkit/economy.js", "../arcade/worldkit/crew.js",

@@ -5,8 +5,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const htmlPath = path.join(__dirname, '..', 'files', 'arcade', 'clayline', 'index.html');
+const htmlPath = path.join(__dirname, '..', 'clayline', 'index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 
 let pass = 0, fail = 0;
 function ok(cond, name) {
@@ -16,8 +17,8 @@ function ok(cond, name) {
 function near(a, b, eps) { return Math.abs(a - b) <= (eps || 1e-9); }
 
 // No external references
-ok(!/https?:\/\//.test(html), 'no external URLs');
-ok(!/\bsrc=/.test(html) && !/\bhref=/.test(html), 'no src/href references');
+ok(!/https?:\/\//.test(htmlNoShared), 'no external URLs');
+ok(!/\bsrc=/.test(htmlNoShared) && !/\bhref=/.test(htmlNoShared), 'no src/href references');
 
 // Extract and load script
 const m = html.match(/<script>([\s\S]*?)<\/script>/);

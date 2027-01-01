@@ -14,7 +14,7 @@
 (function (global) {
   "use strict";
   var KEY = "midnight-passport-v1";
-  var GAMES = ["rocket-jubilee","pocket-pool","streetball","clayline","harbor-run","apex-drift","bankshot","penalty-panic","ten-pin-rush","big-air-bmx","forklift-frenzy","deep-sea-salvage",
+  var GAMES = ["rocket-jubilee","pocket-pool","streetball","clayline","harbor-run","apex-drift","bankshot","penalty-panic","ten-pin-rush","big-air-bmx","forklift-frenzy","deep-sea-salvage","timber-3d",
     "apex-drift-afterlight", /* Apex Drift: Afterlight Rally */
     "midnight-chess",        /* Midnight Chess Academy */
     "motherlode-mine",       /* Motherlode: Deep Mining World */
@@ -96,6 +96,8 @@
   }
   function submitResult(result) {
     if (!result || GAMES.indexOf(result.game) < 0) return null;
+    if (typeof result.medal === "number") result.medal = [null,"bronze","silver","gold"][result.medal] || undefined;
+    if (result.completed === undefined) result.completed = !!(result.finished || result.won);
     var p = load(), xp = 0, tokens = 0;
     p.plays[result.game] = (p.plays[result.game] || 0) + 1;
     p.lastGame = result.game;

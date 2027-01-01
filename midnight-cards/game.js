@@ -708,4 +708,6 @@
   /* ---------- boot ---------- */
   renderClub();
   show('club');
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

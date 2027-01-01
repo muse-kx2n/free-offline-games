@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Clayline: Trap Breaker — G's Midnight Arcade</title>
@@ -459,7 +459,7 @@ if (typeof document !== 'undefined') {
     if (elapsed >= CONFIG.duration) {
       state = 'gameover'; gameOverAt = performance.now();
       if (score > best) { best = score; store.set('clayline-best', String(best)); }
-      sfx.whistle();
+      sfx.whistle(); try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'clayline',score:score,medal:score>=3500?'gold':score>=2000?'silver':score>=1000?'bronze':undefined,completed:true});}catch(e){}
     }
   }
 

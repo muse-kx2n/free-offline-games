@@ -1,4 +1,4 @@
-const C=require('../files/arcade/midnight-chess/chess.js');
+const C=require('../midnight-chess/chess.js');
 let pass=0,fail=0;
 function ok(name,cond){if(cond){pass++;console.log('PASS',name);}else{fail++;console.log('FAIL',name);}}
 function play(s,sans){ // find move by SAN
@@ -86,7 +86,7 @@ while(!C.gameStatus(s).over&&plies<200){const p=C.findBestMove(s,{depth:2,blunde
 ok('AI vs AI smoke ('+plies+' plies, '+C.gameStatus(s).reason+')',plies>10);
 
 // ---- Academy world tests (academy-v1) ----
-const A=require('../files/arcade/midnight-chess/academy.js');
+const A=require('../midnight-chess/academy.js');
 const DATA={opponents:Array.from({length:12},(_,i)=>({name:'Opp'+(i+1),face:'♟️',rating:500+i*100})),
  addonOpponents:Array.from({length:4},(_,i)=>({name:'CW'+i,face:'🤖',rating:2000})),
  lessons:Array.from({length:12},(_,i)=>({name:'Lesson'+i})),

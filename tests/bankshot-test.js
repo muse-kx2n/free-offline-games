@@ -1,10 +1,11 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const html = fs.readFileSync(path.join(__dirname, "../files/arcade/bankshot/index.html"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "../bankshot/index.html"), "utf8");
+const htmlNoShared = html.replace(/<script src=\"\.\.\/arcade\/(boot|passport|save-guard)\.js\?v=[^\"]*\"><\/script>/g, ''); // shared arcade scripts allowed
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const mod = { exports: {} };
-new Function("module", "exports", script)(mod, mod.exports);
+new Function("module", "exports", "window", script)(mod, mod.exports, {});
 const C = mod.exports;
 
 let pass = 0, fail = 0;
@@ -13,7 +14,7 @@ function ok(cond, name) { if (cond) { pass++; console.log("PASS", name); } else 
 ok(C.W === 50 && C.H === 100, "field 50x100");
 ok(C.POCKETS.length === 6, "six pockets");
 ok(C.LEVELS.length === 12, "12 levels");
-ok(!/https?:\/\//.test(html) && !/src=["']/.test(html) && !/href=["']/.test(html), "no external references");
+ok(!/https?:\/\//.test(htmlNoShared) && !/src=["']/.test(htmlNoShared) && !/href=["']/.test(htmlNoShared), "no external references");
 C.LEVELS.forEach((L, i) => {
   const s = C.createState(i);
   let overlap = false;

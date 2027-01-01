@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><script src="../arcade/passport.js?v=qa1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Forklift Frenzy — G's Midnight Arcade</title>
@@ -687,7 +687,7 @@ if (typeof document !== "undefined") {
       for (i = 0; i < steps; i++) stepGame(game, readInput(), dt / steps);
       playEvents();
       if (game.phase === "gameover" && !savedBest) {
-        savedBest = true;
+        savedBest = true; try{if(window.ArcadePassport)ArcadePassport.submitResult({game:'forklift-frenzy',score:game.score,medal:game.ordersDone>=10?'gold':game.ordersDone>=7?'silver':game.ordersDone>=4?'bronze':undefined,completed:game.ordersDone>=4});}catch(e){}
         if (game.score > best) { best = game.score; try { localStorage.setItem("forklift-frenzy-best", String(best)); } catch (e) {} }
       }
     }

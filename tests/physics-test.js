@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'files', 'rocket-jubilee', 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'rocket-jubilee', 'index.html'), 'utf8');
 
 // --- Spec constants (must match index.html) ---
 const LAUNCH_SPEED = 1.85, GRAVITY = 3.2, START_Y = 0.86, ROCKET_RADIUS = 0.012;

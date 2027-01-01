@@ -16,8 +16,14 @@
 
   /* ---------- save / load / migration / offline ---------- */
   var state = null, offlineMsg = null, migratedMsg = null;
+  /* WK-05: save/load/offline-claim through the shared World Kit adapter
+     (atomic raw store + claim ledger). Save key/format unchanged; if the
+     worldkit scripts failed to load, fall back to the original path. */
+  var WK = null;
+  try { if (window.WorldKitMotherlode) WK = window.WorldKitMotherlode.attach(E); } catch (e) { WK = null; }
   function saveGame() {
     if (!state) return;
+    if (WK) { try { WK.save(state); return; } catch (e) { WK = null; } }
     try {
       var json = E.serialize(state);
       var prev = localStorage.getItem(E.SAVE_KEY);
@@ -26,16 +32,21 @@
     } catch (e) { /* storage full/blocked: keep playing */ }
   }
   function loadGame() {
-    var json = null;
-    try { json = localStorage.getItem(E.SAVE_KEY); } catch (e) {}
-    if (json && E.isValidSave(json)) {
-      state = E.deserialize(json);
+    var wkLoaded = null;
+    if (WK) { try { wkLoaded = WK.load(); } catch (e) { WK = null; } }
+    if (wkLoaded && wkLoaded.state) {
+      state = wkLoaded.state;
+    } else if (!WK && (function () {
+        var json = null;
+        try { json = localStorage.getItem(E.SAVE_KEY); } catch (e) {}
+        if (json && E.isValidSave(json)) { state = E.deserialize(json); return true; }
+        var backup = null;
+        try { backup = localStorage.getItem(E.SAVE_KEY + "-backup"); } catch (e) {}
+        if (backup && E.isValidSave(backup)) { state = E.deserialize(backup); return true; }
+        return false;
+      })()) {
+      /* legacy load done above */
     } else {
-      var backup = null;
-      try { backup = localStorage.getItem(E.SAVE_KEY + "-backup"); } catch (e) {}
-      if (backup && E.isValidSave(backup)) {
-        state = E.deserialize(backup);
-      } else {
         var old = null;
         try { old = localStorage.getItem(E.OLD_SAVE_KEY); } catch (e) {}
         var migrated = old ? E.migrateOldSave(old) : null;
@@ -44,16 +55,31 @@
           if (state.stats.migrated > 0)
             migratedMsg = "⛏️ Old mine stake converted: +$" + state.stats.migrated + " starting funds!";
         } else state = E.newState(20270101);
-      }
     }
     if (state.lastSeen) {
       var away = (Date.now() - state.lastSeen) / 1000;
       var claimKey = E.SAVE_KEY + "-offline-claim", existingClaim = null;
       try { existingClaim = JSON.parse(localStorage.getItem(claimKey) || "null"); } catch (e) {}
-      var decision = E.offlineClaimDecision(state.lastSeen, existingClaim, Date.now());
-      if (decision.claim) { try { localStorage.setItem(claimKey, JSON.stringify(decision.claim)); } catch (e) {} }
-      state.offlineClaim = decision.claim;
-      if (away > 300 && decision.grant) {
+      var grantOffline;
+      if (WK) {
+        /* Shared claim ledger decides; a pre-WK legacy claim covering this
+           lastSeen still blocks, so upgrading cannot double-pay. */
+        var legacyBlocked = !!(existingClaim && existingClaim.for === state.lastSeen &&
+                               Date.now() - (existingClaim.at || 0) < 60000);
+        var wkClaim = legacyBlocked ? { granted: false, reason: "legacy-claim" }
+                                    : WK.claimOffline(state.lastSeen);
+        grantOffline = !!wkClaim.granted;
+        state.offlineClaim = grantOffline
+          ? { for: state.lastSeen, token: wkClaim.token || ("wk:" + state.lastSeen),
+              at: wkClaim.claimedAt || Date.now(), cooldownUntil: Date.now() + 60000 }
+          : existingClaim;
+      } else {
+        var decision = E.offlineClaimDecision(state.lastSeen, existingClaim, Date.now());
+        if (decision.claim) { try { localStorage.setItem(claimKey, JSON.stringify(decision.claim)); } catch (e) {} }
+        state.offlineClaim = decision.claim;
+        grantOffline = !!decision.grant;
+      }
+      if (away > 300 && grantOffline) {
         var ob = E.offlineBreakdown(state, away);
         if (ob.amount > 0) {
           state.money += ob.amount; state.totalEarned += ob.amount;
@@ -339,7 +365,7 @@
       });
       var ms = E.machineStatus(state);
       sheetBody.appendChild(note("Crusher: <b>" + ms.crusher + "</b> · Smelter: <b>" + ms.smelter + "</b>" +
-        (ms.staffed ? " · operator on duty ⚙️" : " · no operator (machines at 40%)")));
+        (ms.staffed ? " · operator on duty ⚙️" : " · no operator (machines at 30%)")));
     } else if (name === "upgrades") {
       sheetTitle.textContent = "⬆️ Upgrades";
       Object.keys(E.UPGRADES).forEach(function (key) {
@@ -367,12 +393,21 @@
         (state.throttleT > 0 ? " (throttled half, " + Math.ceil(state.throttleT) + "s)" : "") + ". " +
         "Empty treasury = crew rests — recover in one tap below. New hires train 55%→100% over 3 min. Miners only work <b>discovered</b> veins — prospect for them!"));
       if (state.resting || state.money < 100) {
+        var bs = E.bailoutStatus(state);
+        var sellable = E.bagCount(state.stockpile) + E.bagCount(state.crushed) + E.bagCount(state.ingots)
+          + E.bagCount(state.player.bag) + state.piles.length
+          + Object.values(state.carts).reduce(function (a, c) { return a + E.bagCount(c.cargo); }, 0);
+        var advNote = bs.eligible
+          ? "Town advance up to $" + bs.cap + " (one loan at a time, 30-min cooldown) tops treasury to $" + bs.target + "; wages halve for 2 min."
+          : (bs.reason === "debt-outstanding"
+              ? "⛔ No new advance while bail-out debt $" + Math.round(bs.debt) + " is outstanding — half of earnings repay it."
+              : "⛔ Advance on cooldown: " + Math.ceil(bs.cooldownLeft / 60) + " min left (one per 30 min).");
         sheetBody.appendChild(row("🆘", "Emergency sell / bail-out", "ONE TAP",
-          "Sell all stored ore/crushed/ingots/piles/cart cargo now; town advance tops treasury to $100 as a repayable loan (half of earnings repay); wages halve for 2 min. Crew restarts immediately.",
-          "RECOVER", false, function () {
+          "Sell all stored ore/crushed/ingots/piles/cart cargo now. " + advNote,
+          "RECOVER", !bs.eligible && sellable <= 0, function () {
             var rec = E.emergencySell(state, []);
             saveGame(); renderPanel("crew");
-            toast("🆘 Recovered! Sold $" + rec.proceeds + (rec.advance ? " + advance $" + rec.advance + " (debt $" + rec.debt + ")" : "") + ". Crew back to work.");
+            toast("🆘 Recovered! Sold $" + rec.proceeds + (rec.advance ? " + advance $" + rec.advance + " (debt $" + rec.debt + ", next advance in 30 min)" : (rec.advanceRejected ? " · advance refused (" + rec.advanceRejected + ")" : "")) + ".");
           }));
       }
       state.workers.forEach(function (w) {
@@ -919,6 +954,8 @@
       try {
         localStorage.removeItem(E.SAVE_KEY);
         localStorage.removeItem(E.SAVE_KEY + "-backup");
+        localStorage.removeItem(E.SAVE_KEY + "-offline-claim");
+        if (WK) { WK.store.clear(); WK.claims.clear(); }
       } catch (e) {}
       state = E.newState(20270101);
       saveGame(); refreshHUD();

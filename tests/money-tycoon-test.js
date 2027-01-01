@@ -198,5 +198,46 @@ ok(E.MISSIONS.length===12,'12 missions');
   dockBtns[5].onclick();
   ok(els.sheetBody.innerHTML.includes('hard cap'),'more panel shows multiplier cap');
 }
+/* --- Grok Re-Audit 02: supplier reservation complete-or-refund --- */
+{
+  const s=E.createState({seed:9}); E.buyPlot(s,'grocery'); E.buildBiz(s,'grocery');
+  const money0=s.money;
+  const r=E.placeOrder(s,'bread',40);
+  ok(r.ok&&r.order.reservationId==='ord-'+r.order.id,'audit02: order carries reservation id',r.order);
+  // save/load mid-order: reservation resumes, delivers exactly once
+  const back=E.normalize(JSON.parse(JSON.stringify(E.serialize(s))));
+  ok(back.orders.length===1&&back.orders[0].reservationId===r.order.reservationId,
+     'audit02: paid order survives save/load',back.orders);
+  ok(back.money===s.money,'audit02: money conserved across order save/load');
+  E.simulate(back,40);
+  ok(back.warehouse.stock.bread===40&&back.stats.deliveries===1,
+     'audit02: resumed order delivers exactly 40 once',[back.warehouse.stock.bread,back.stats.deliveries]);
+  // save/load mid-truck (arrive/unload): cargo resumes, no loss/dupe
+  const s2=E.createState({seed:11}); E.buyPlot(s2,'grocery'); E.buildBiz(s2,'grocery');
+  E.placeOrder(s2,'milk',25); E.simulate(s2,9); // order -> truck en route/unloading
+  const raw=JSON.parse(JSON.stringify(E.serialize(s2)));
+  const back2=E.normalize(raw);
+  const pending=E.pendingUnits(back2)+back2.warehouse.stock.milk;
+  ok(pending===25,'audit02: mid-truck save/load conserves 25 milk',pending);
+  E.simulate(back2,40);
+  ok(back2.warehouse.stock.milk===25&&back2.stats.deliveries===1,
+     'audit02: mid-truck resume delivers exactly once',[back2.warehouse.stock.milk,back2.stats.deliveries]);
+  // duplicate reservation in save: second copy refunded, stock once
+  const s3=E.createState({seed:13}); E.buyPlot(s3,'grocery'); E.buildBiz(s3,'grocery');
+  const r3=E.placeOrder(s3,'bread',10);
+  const raw3=JSON.parse(JSON.stringify(E.serialize(s3)));
+  raw3.orders.push(JSON.parse(JSON.stringify(raw3.orders[0]))); // dup reservation
+  const moneyPre=s3.money;
+  const back3=E.normalize(raw3);
+  ok(back3.orders.length===1&&Math.abs(back3.money-(moneyPre+r3.cost))<0.01,
+     'audit02: duplicate reservation refunded once',[back3.orders.length,back3.money,moneyPre,r3.cost]);
+  ok(back3.ledger.some(l=>l.reason==='supplier-refund'),'audit02: refund ledgered');
+  // invalid product reservation refunded
+  const raw4=JSON.parse(JSON.stringify(E.serialize(s3)));
+  raw4.orders=[{id:999,reservationId:'ord-999',prod:'nope',qty:5,cost:50,t:5}];
+  const back4=E.normalize(raw4);
+  ok(back4.orders.length===0&&Math.abs(back4.money-(moneyPre+50))<0.01,
+     'audit02: invalid reservation refunded',back4.money);
+}
 console.log('\n'+pass+' PASS, '+fail+' FAIL');
 process.exit(fail?1:0);

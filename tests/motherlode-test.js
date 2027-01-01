@@ -153,9 +153,9 @@ function discoverAll(s) {
   ok(d1.bagCap === d0.bagCap && d1.cartCap === d0.cartCap, "contracts do not change capacities");
   ok(E.wagePerMin(s) === 0, "no crew no wages");
   E.hire(s, "miner"); E.hire(s, "hauler"); E.hire(s, "operator");
-  ok(E.wagePerMin(s) === 90, "wages 30+25+35=90/min", E.wagePerMin(s));
+  ok(E.wagePerMin(s) === 140, "wages 30+25+85=140/min (Re-Audit 02 operator)", E.wagePerMin(s));
   s.addons.festival = 1;
-  ok(Math.abs(E.wagePerMin(s) - 72) < 0.01, "festival wages -20%", E.wagePerMin(s));
+  ok(Math.abs(E.wagePerMin(s) - 112) < 0.01, "festival wages -20%", E.wagePerMin(s));
   // hire costs escalate, crew cap enforced
   const s2 = richState();
   const c1 = E.hireCost(s2, "miner");
@@ -424,6 +424,59 @@ ok(Math.abs(E.workerEfficiency({ age: 0 }) - 0.55) < 1e-9 &&
   ok(after.grant, "claim may re-grant after cooldown (crash-before-save)");
   const other = E.offlineClaimDecision(lastSeen + 5000, first.claim, now + 1000);
   ok(other.grant, "new lastSeen is a new claim");
+}
+
+// --- Grok Re-Audit 02: bail-out anti-farm, cart transit, operator payback ---
+{
+  const s = E.newState(42); s.money = 600; E.hire(s, "miner"); s.money = 0; s.resting = true;
+  const r1 = E.emergencySell(s, []);
+  ok(r1.advance === 100 && s.bailoutDebt === 100, "audit02: first bail-out advance granted", r1);
+  s.money = 0; // spend it all, try to farm a second advance
+  const r2 = E.emergencySell(s, []);
+  ok(r2.advance === 0 && r2.advanceRejected === "debt-outstanding" && s.bailoutDebt === 100,
+     "audit02: second bail-out while debt outstanding rejected", r2);
+  // save/load preserves cooldown + debt
+  const back = E.deserialize(E.serialize(s));
+  ok(back.bailoutDebt === 100 && back.bailoutReadyAt === s.bailoutReadyAt &&
+     E.bailoutStatus(back).cooldownLeft > 0, "audit02: save/load preserves bail-out cooldown");
+  // repay fully but still inside cooldown -> still rejected
+  back.bailoutDebt = 0; back.money = 0;
+  const r3 = E.emergencySell(back, []);
+  ok(r3.advance === 0 && r3.advanceRejected === "cooldown",
+     "audit02: bail-out inside 1800s cooldown rejected even after repay", r3);
+  // after cooldown + no debt -> allowed again
+  back.time += E.BAILOUT_COOLDOWN + 1;
+  const r4 = E.emergencySell(back, []);
+  ok(r4.advance > 0 && back.bailoutDebt === r4.advance,
+     "audit02: bail-out allowed after repay + cooldown", r4);
+  // advance cap formula
+  const big = E.newState(1); big.money = 100000;
+  for (let i = 0; i < 3; i++) E.hire(big, "miner");
+  const bs = E.bailoutStatus(big);
+  ok(bs.cap === Math.min(500, Math.max(120, E.wagePerMin(big) * 5)) && bs.cap <= 500,
+     "audit02: advance cap = min(500,max(120,wagePerMin*5))", bs);
+}
+{
+  // cart transit resume: cargo+state+position conserved across save/load/offline
+  const s = E.newState(7); s.builds.lift2 = true;
+  s.carts.z1a.cargo.iron = 17; s.carts.z1a.state = "rising";
+  s.carts.z1a.x = E.WORLD ? 300 : 300; s.carts.z1a.y = 500;
+  const unitsBefore = totalUnits(s), moneyBefore = s.money;
+  const back = E.deserialize(E.serialize(s));
+  ok(back.carts.z1a.state === "rising" && back.carts.z1a.cargo.iron === 17 && back.carts.z1a.y === 500,
+     "audit02: cart resumes in transit with cargo", back.carts.z1a);
+  ok(totalUnits(back) === unitsBefore && back.money === moneyBefore,
+     "audit02: cart cargo+money conserved across save/load");
+  // ride it home: exactly 17 iron lands in stockpile, none duped/lost
+  run(back, 30);
+  ok(totalUnits(back) === unitsBefore, "audit02: cart delivery conserves units", totalUnits(back));
+}
+{
+  const pb = E.operatorPaybackMin();
+  console.log("  audit02 operator payback (min):", pb.toFixed(2));
+  ok(pb >= 8 && pb <= 12, "audit02: operator payback 8-12 min", pb);
+  ok(E.UNSTAFFED_RATE === 0.30 && E.ROLES.operator.wage === 85,
+     "audit02: unstaffed 30%, operator wage $85");
 }
 
 console.log("\n" + pass + " PASS, " + fail + " FAIL");

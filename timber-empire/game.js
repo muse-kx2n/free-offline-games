@@ -6,15 +6,39 @@
   var minimap = document.getElementById("minimap"), mctx = minimap.getContext("2d");
   var $ = function (id) { return document.getElementById(id); };
 
+  /* WK-05: save/load/offline-claim through the shared World Kit adapter
+     (atomic raw store + claim ledger). Save key/format unchanged. If the
+     worldkit scripts failed to load (offline/APK edge), fall back to the
+     original hand-rolled path so the game always boots. */
   var BACKUP_KEY = E.SAVE_KEY + "-backup";
-  var rawSave = localStorage.getItem(E.SAVE_KEY);
-  if (rawSave && !E.isValidSave(rawSave) && E.isValidSave(localStorage.getItem(BACKUP_KEY))) {
-    rawSave = localStorage.getItem(BACKUP_KEY); // corrupt main save: recover last good snapshot
+  var WK = null;
+  try { if (window.WorldKitTimber) WK = window.WorldKitTimber.attach(E); } catch (e) { WK = null; }
+  var loaded = null;
+  if (WK) {
+    try {
+      /* Legacy-claim compatibility: a pre-WK claim covering this save's
+         lastSeen seeds the shared ledger, so the adapter claws the
+         duplicate offline grant back instead of double-paying. */
+      var peekRaw = localStorage.getItem(E.SAVE_KEY);
+      if (!E.isValidSave(peekRaw)) peekRaw = localStorage.getItem(BACKUP_KEY);
+      var peekSeen = null, legacyClaim = null;
+      try { peekSeen = JSON.parse(peekRaw).lastSeen; } catch (e) {}
+      try { legacyClaim = JSON.parse(localStorage.getItem(E.SAVE_KEY + "-offline-claim") || "null"); } catch (e) {}
+      if (peekSeen && legacyClaim && legacyClaim.for === peekSeen &&
+          Date.now() - (legacyClaim.at || 0) < 60000) WK.claims.claimOffline(peekSeen);
+      loaded = WK.load();
+    } catch (e) { WK = null; loaded = null; }
   }
-  var claimKey = E.SAVE_KEY + "-offline-claim", existingClaim = null;
-  try { existingClaim = JSON.parse(localStorage.getItem(claimKey) || "null"); } catch (e) {}
-  var loaded = E.deserialize(rawSave, { offlineClaim: existingClaim });
-  if (loaded.claim) { try { localStorage.setItem(claimKey, JSON.stringify(loaded.claim)); } catch (e) {} }
+  if (!loaded) {
+    var rawSave = localStorage.getItem(E.SAVE_KEY);
+    if (rawSave && !E.isValidSave(rawSave) && E.isValidSave(localStorage.getItem(BACKUP_KEY))) {
+      rawSave = localStorage.getItem(BACKUP_KEY); // corrupt main save: recover last good snapshot
+    }
+    var claimKey = E.SAVE_KEY + "-offline-claim", existingClaim = null;
+    try { existingClaim = JSON.parse(localStorage.getItem(claimKey) || "null"); } catch (e) {}
+    loaded = E.deserialize(rawSave, { offlineClaim: existingClaim });
+    if (loaded.claim) { try { localStorage.setItem(claimKey, JSON.stringify(loaded.claim)); } catch (e) {} }
+  }
   var s = loaded.state;
   var mode = "menu", panel = null, lastTs = 0, saveT = 0, chopHeld = false, chopCd = 0;
   var cam = { x: s.player.x, y: s.player.y };
@@ -35,6 +59,7 @@
     return "$" + n.toLocaleString("en-US");
   }
   function save() {
+    if (WK) { try { WK.save(s); return; } catch (e) { WK = null; } }
     try {
       var prev = localStorage.getItem(E.SAVE_KEY);
       if (prev && E.isValidSave(prev)) localStorage.setItem(BACKUP_KEY, prev);
@@ -701,9 +726,16 @@
         (s.bailoutDebt > 0 ? " · 🏦 bail-out debt <b>" + fmt(s.bailoutDebt) + "</b> (half of earnings repay it)" : "") +
         (s.throttleT > 0 ? " · wages throttled half (" + Math.ceil(s.throttleT) + "s)" : "") + "</p>";
       if (s.workersPaused || s.coins < 100) {
+        var bs = E.bailoutStatus(s);
+        var sellable = s.logs + s.stockpile + s.planks + s.pickups.length + (s.truck ? s.truck.cargo : 0);
+        var advNote = bs.eligible
+          ? "Town advance up to " + fmt(bs.cap) + " (one loan at a time, 30-min cooldown) tops treasury to " + fmt(bs.target) + "; wages halve for 2 min."
+          : (bs.reason === "debt-outstanding"
+              ? "⛔ No new advance while bail-out debt " + fmt(bs.debt) + " is outstanding — half of earnings repay it."
+              : "⛔ Advance on cooldown: " + Math.ceil(bs.cooldownLeft / 60) + " min left (one per 30 min).");
         html += '<div class="row"><div class="ic">🆘</div><div class="grow"><div class="name">Emergency sell / bail-out</div>' +
-          '<div class="desc">One tap: sell all stockpiled logs, planks & piles now; town advance tops treasury to $100 as a repayable loan; wages halve for 2 min. Crew restarts immediately.</div></div>' +
-          '<button class="buy" data-action="emergency">RECOVER</button></div>';
+          '<div class="desc">One tap: sell all stockpiled logs, planks & piles now. ' + advNote + ' Crew restarts when treasury ≥ $100.</div></div>' +
+          '<button class="buy" data-action="emergency"' + (!bs.eligible && sellable <= 0 ? " disabled" : "") + '>RECOVER</button></div>';
       }
       s.workers.forEach(function (w, i) {
         html += '<div class="row"><div class="ic">👷</div><div class="grow"><div class="name">Worker ' + (i + 1) +
@@ -763,7 +795,7 @@
         else if (act === "emergency") {
           var rec = E.emergencySell(s, []);
           ok = true; SFX.buy(); save(); refreshHUD(); openPanel(panel);
-          toast("🆘 <b>Recovered!</b> Sold " + fmt(rec.proceeds) + (rec.advance ? " + town advance " + fmt(rec.advance) + " (debt " + fmt(rec.debt) + ", half of earnings repay)" : "") + ". Crew back to work, wages halved 2 min.", 5200);
+          toast("🆘 <b>Recovered!</b> Sold " + fmt(rec.proceeds) + (rec.advance ? " + town advance " + fmt(rec.advance) + " (debt " + fmt(rec.debt) + ", half of earnings repay, next advance in 30 min)" : (rec.advanceRejected ? " · advance refused (" + rec.advanceRejected + ")" : "")) + ". Wages halved 2 min.", 5200);
           return;
         }
         if (ok) {
@@ -872,6 +904,9 @@
   $("btnReset").addEventListener("click", function () {
     if (confirm("Reset your whole Timber Empire? This cannot be undone.")) {
       localStorage.removeItem(E.SAVE_KEY);
+      localStorage.removeItem(BACKUP_KEY);
+      localStorage.removeItem(E.SAVE_KEY + "-offline-claim");
+      if (WK) { try { WK.store.clear(); WK.claims.clear(); } catch (e) {} }
       s = E.newState(); cam.x = s.player.x; cam.y = s.player.y; save(); refreshHUD();
       toast("🌱 A fresh forest awaits.");
     }

@@ -131,8 +131,13 @@
     var cost=Math.round(p.cost*qty*100)/100;
     if(s.money<cost) return {ok:false,why:'Need '+moneyFmt(cost)};
     ledger(s,-cost,'supplier-order',p.biz); s.stats.ordered+=qty;
-    var order={id:s.nextId++,prod:prod,qty:qty,cost:cost,t:rrange(s,6,10)};
-    s.orders.push(order); event(s,'order',{prod:prod,qty:qty}); return {ok:true,order:order,cost:cost};
+    // Re-Audit 02: every paid order carries a reservation id through
+    // order -> truck -> delivery, so resume can complete-or-refund once.
+    var oid=s.nextId++;
+    var order={id:oid,reservationId:'ord-'+oid,prod:prod,qty:qty,cost:cost,
+      status:'reserved',placedAt:s.time,t:rrange(s,6,10)};
+    s.orders.push(order); event(s,'order',{prod:prod,qty:qty,reservationId:order.reservationId});
+    return {ok:true,order:order,cost:cost};
   }
   function takeCrate(s,prod,qty){
     if(s.player.carry) return {ok:false,why:'Already carrying a crate'};
@@ -428,14 +433,17 @@
   function updateTrucks(s,dt){
     for(var i=s.orders.length-1;i>=0;i--){ var o=s.orders[i]; o.t-=dt;
       if(o.t<=0){ s.orders.splice(i,1);
-        s.trucks.push({id:s.nextId++,x:-70,y:WORLD.streetY-58,state:'arrive',cargo:{prod:o.prod,qty:o.qty},timer:0}); } }
+        s.trucks.push({id:s.nextId++,orderId:o.id,reservationId:o.reservationId||('ord-'+o.id),
+          cost:o.cost||0,x:-70,y:WORLD.streetY-58,state:'arrive',
+          cargo:{prod:o.prod,qty:o.qty},timer:0,delivered:false}); } }
     for(var j=s.trucks.length-1;j>=0;j--){ var t=s.trucks[j];
       if(t.state==='arrive'){ t.x+=190*dt; if(t.x>=WAREHOUSE.dock.x-90){ t.state='unload'; t.timer=2.5; } }
       else if(t.state==='unload'){ t.timer-=dt;
-        if(t.timer<=0){ // atomic delivery: reserved capacity guaranteed at order time
-          s.warehouse.stock[t.cargo.prod]+=t.cargo.qty; s.stats.deliveries++;
-          event(s,'delivery',{prod:t.cargo.prod,qty:t.cargo.qty}); t.cargo=null; t.state='leave';
-          checkMissions(s); } }
+        if(t.timer<=0){ // atomic delivery, exactly once per reservation
+          if(t.cargo&&!t.delivered){ t.delivered=true;
+            s.warehouse.stock[t.cargo.prod]+=t.cargo.qty; s.stats.deliveries++;
+            event(s,'delivery',{prod:t.cargo.prod,qty:t.cargo.qty,reservationId:t.reservationId}); }
+          t.cargo=null; t.state='leave'; checkMissions(s); } }
       else if(t.state==='leave'){ t.x+=220*dt; if(t.x>WORLD.w+90) s.trucks.splice(j,1); }
     }
   }
@@ -573,8 +581,51 @@
       s.missionsClaimed=(raw.missionsClaimed&&typeof raw.missionsClaimed==='object')?raw.missionsClaimed:{};
       Object.assign(s.stats,raw.stats||{}); Object.assign(s.settings,raw.settings||{});
       s.offlineClaim=raw.offlineClaim||{token:'',lastAt:0}; s.emergencyAt=(raw.emergencyAt==null?-9999:raw.emergencyAt); s.createdAt=raw.createdAt||0; s.lastSeen=raw.lastSeen||0; s.offlineNote=raw.offlineNote||'';
+      reconcileOrders(s,raw);
       return s;
     }catch(e){ return null; }
+  }
+  // Re-Audit 02 complete-or-refund: paid supplier orders/trucks survive
+  // save/load by reservation id. Valid reservations resume in transit;
+  // duplicates, invalid products or over-capacity reservations refund once.
+  function reconcileOrders(s,raw){
+    var seen={}, refunded=0, resumed=0;
+    function refund(cost,rid){ if(cost>0){ ledger(s,cost,'supplier-refund'); refunded++; }
+      event(s,'supplier-refund',{reservationId:rid,amount:cost}); }
+    function accept(rid,prod,qty,cost){
+      if(!PRODUCTS[prod]||PRODUCTS[prod].made||!(qty>0)){ refund(cost,rid); return false; }
+      if(seen[rid]){ refund(cost,rid); return false; } // duplicate reservation
+      if(warehouseTotal(s)+pendingUnits(s)+qty>warehouseCap(s)){ refund(cost,rid); return false; }
+      seen[rid]=true; resumed++; return true;
+    }
+    s.orders=[]; s.trucks=[];
+    (Array.isArray(raw&&raw.orders)?raw.orders:[]).slice(0,40).forEach(function(o){
+      if(!o) return;
+      var rid=o.reservationId||('ord-'+o.id), qty=Math.floor(+o.qty||0), cost=+o.cost||0;
+      if(accept(rid,o.prod,qty,cost))
+        s.orders.push({id:+o.id||s.nextId++,reservationId:rid,prod:o.prod,qty:qty,cost:cost,
+          status:'reserved',placedAt:+o.placedAt||0,t:clamp(+o.t==null?6:+o.t,0.1,30)});
+    });
+    (Array.isArray(raw&&raw.trucks)?raw.trucks:[]).slice(0,20).forEach(function(t){
+      if(!t) return;
+      var rid=t.reservationId||('ord-'+(t.orderId||t.id)), cost=+t.cost||0;
+      var cargo=(t.cargo&&t.cargo.qty>0)?{prod:t.cargo.prod,qty:Math.floor(t.cargo.qty)}:null;
+      if(!cargo||t.delivered){ // already delivered / leaving: no stock, no refund
+        if(t.state==='leave') s.trucks.push({id:+t.id||s.nextId++,orderId:t.orderId,
+          reservationId:rid,cost:cost,x:clamp(+t.x||0,-90,WORLD.w+90),y:WORLD.streetY-58,
+          state:'leave',cargo:null,timer:0,delivered:true});
+        return;
+      }
+      if(accept(rid,cargo.prod,cargo.qty,cost))
+        s.trucks.push({id:+t.id||s.nextId++,orderId:t.orderId,reservationId:rid,cost:cost,
+          x:clamp(+t.x==null?-70:+t.x,-90,WAREHOUSE.dock.x),y:WORLD.streetY-58,
+          state:t.state==='unload'?'unload':'arrive',cargo:cargo,
+          timer:clamp(+t.timer||0,0,5),delivered:false});
+    });
+    var maxId=s.nextId;
+    s.orders.concat(s.trucks).forEach(function(o){ maxId=Math.max(maxId,(+o.id||0)+1); });
+    s.nextId=maxId;
+    return {resumed:resumed,refunded:refunded};
   }
   function migrationStake(old){
     if(!old||typeof old!=='object') return 0;
@@ -610,7 +661,7 @@
     warehouseCap:warehouseCap,warehouseTotal:warehouseTotal,pendingUnits:pendingUnits,
     unitPrice:unitPrice,priceMult:priceMult,moneyFmt:moneyFmt,totalStockUnits:totalStockUnits,
     shelfPoint:shelfPoint,queueSpot:queueSpot,ownedCount:ownedCount,bizProfitPerMin:bizProfitPerMin,
-    checkoutSpeed:checkoutSpeed,WALLS:WALLS,workerEfficiency:workerEfficiency,effectivePriceMult:effectivePriceMult,recoverTreasury:recoverTreasury,claimOffline:claimOffline};
+    checkoutSpeed:checkoutSpeed,WALLS:WALLS,workerEfficiency:workerEfficiency,effectivePriceMult:effectivePriceMult,recoverTreasury:recoverTreasury,claimOffline:claimOffline,reconcileOrders:reconcileOrders};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   global.MoneyTycoonEngine=api;
 })(typeof window!=='undefined'?window:globalThis);

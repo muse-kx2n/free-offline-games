@@ -327,5 +327,48 @@ ok(E.sweepClaims(s) === 2 && orphan.claimedBy === -1 && fresh.claimedBy === 1 &&
   ok(after.offline > 0, "claim may re-grant after cooldown (crash-before-save recovery)");
 }
 
+// --- Grok Re-Audit 02: bail-out anti-farm + truck transit invariant ---
+{
+  const s = E.newState(3); s.coins = 10000; E.hire(s); s.coins = 0; s.workersPaused = true;
+  const r1 = E.emergencySell(s, []);
+  ok(r1.advance === 100 && s.bailoutDebt === 100, "audit02: first bail-out advance granted", r1);
+  s.coins = 0;
+  const r2 = E.emergencySell(s, []);
+  ok(r2.advance === 0 && r2.advanceRejected === "debt-outstanding" && s.bailoutDebt === 100,
+     "audit02: second bail-out while debt outstanding rejected", r2);
+  const back = E.deserialize(E.serialize(s)).state;
+  ok(back.bailoutDebt === 100 && back.bailoutReadyAt === s.bailoutReadyAt &&
+     E.bailoutStatus(back).cooldownLeft > 0, "audit02: save/load preserves bail-out cooldown");
+  back.bailoutDebt = 0; back.coins = 0;
+  const r3 = E.emergencySell(back, []);
+  ok(r3.advance === 0 && r3.advanceRejected === "cooldown",
+     "audit02: bail-out inside 1800s cooldown rejected even after repay", r3);
+  back.clock += E.BAILOUT_COOLDOWN + 1;
+  const r4 = E.emergencySell(back, []);
+  ok(r4.advance > 0 && back.bailoutDebt === r4.advance,
+     "audit02: bail-out allowed after repay + cooldown", r4);
+  const bs = E.bailoutStatus(back);
+  ok(bs.cap === Math.min(500, Math.max(120, back.workers.length * E.WAGE_PER_MIN * 5)),
+     "audit02: advance cap = min(500,max(120,wagePerMin*5))", bs);
+}
+{
+  // truck transit resume: away truck cargo/timer/sold conserved; sale once
+  const s = E.newState(5); s.coins = 100000; E.build(s, "sawmill"); E.build(s, "depot");
+  s.truck = { state: "away", cargo: 20, cargoValue: 520, t: 2, wait: 0, sold: false };
+  const coinsBefore = s.coins;
+  const back = E.deserialize(E.serialize(s)).state;
+  ok(back.truck.state === "away" && back.truck.cargo === 20 && back.truck.t === 2 && !back.truck.sold,
+     "audit02: truck resumes in transit with cargo", back.truck);
+  ok(back.coins === coinsBefore, "audit02: coins conserved across save/load (no transit sale yet)");
+  sim(back, 10); // finish trip: cargo sells exactly once, truck returns empty
+  ok(back.truck.cargo === 0 && back.stats.soldPlanks >= 20 && back.coins > coinsBefore,
+     "audit02: resumed truck sells load exactly once", [back.truck, back.stats.soldPlanks]);
+  const coinsAfterSale = back.coins;
+  const back2 = E.deserialize(E.serialize(back)).state;
+  sim(back2, 10);
+  ok(back2.stats.soldPlanks === back.stats.soldPlanks,
+     "audit02: no double-count of transit cargo after second reload");
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

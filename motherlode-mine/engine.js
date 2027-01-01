@@ -61,8 +61,8 @@
                 desc: "Mines discovered veins, drops ore piles at the face." },
     hauler:   { id: "hauler",   name: "Hauler",   wage: 25, hire: 450, cap: 14, speed: 138, color: "#4fd8c4", icon: "🛒",
                 desc: "Collects ore piles and loads the gallery carts." },
-    operator: { id: "operator", name: "Operator", wage: 35, hire: 600, cap: 0,  speed: 110, color: "#c9a7ff", icon: "⚙️",
-                desc: "Runs crusher + smelter at full rate (40% unstaffed)." }
+    operator: { id: "operator", name: "Operator", wage: 85, hire: 750, cap: 0,  speed: 110, color: "#c9a7ff", icon: "⚙️",
+                desc: "Runs crusher + smelter at full rate (30% unstaffed). Skilled wage $85/min." }
   };
   var ROLE_IDS = Object.keys(ROLES);
 
@@ -182,7 +182,7 @@
                starmetal: 0, zone3Reached: 0, cartsSent: 0, migrated: 0, rubble: 0 },
       settings: { sfx: 0.8, amb: 0.5, shake: true, muted: false },
       sellMode: "best", resting: false, hazardT: 14, cavein: null, lastSeen: 0,
-      bailoutDebt: 0, throttleT: 0, offlineClaim: null
+      bailoutDebt: 0, bailoutReadyAt: 0, throttleT: 0, offlineClaim: null
     };
   }
 
@@ -232,15 +232,17 @@
     return total * d.wageMult;
   }
 
-  function ledgerPush(s, delta, reason) {
-    s.ledger.push({ seq: ++s.ledgerSeq, t: Math.round(s.time), delta: Math.round(delta * 100) / 100, reason: reason });
+  function ledgerPush(s, delta, reason, txId) {
+    var entry = { seq: ++s.ledgerSeq, t: Math.round(s.time), delta: Math.round(delta * 100) / 100, reason: reason };
+    if (txId) entry.id = txId;
+    s.ledger.push(entry);
     if (s.ledger.length > 80) s.ledger.splice(0, s.ledger.length - 80);
   }
   function spend(s, amount, reason) {
     if (s.money < amount) return false;
     s.money -= amount; ledgerPush(s, -amount, reason); return true;
   }
-  function earn(s, amount, events, x, y, label, reason) {
+  function earn(s, amount, events, x, y, label, reason, txId) {
     amount = Math.round(amount);
     if (amount <= 0) return 0;
     s.totalEarned += amount;
@@ -249,7 +251,7 @@
       repay = Math.min(s.bailoutDebt, Math.floor(amount * 0.5));
       if (repay > 0) { s.bailoutDebt -= repay; ledgerPush(s, -repay, "bailout-repay"); }
     }
-    s.money += amount - repay; ledgerPush(s, amount, reason || "sale");
+    s.money += amount - repay; ledgerPush(s, amount, reason || "sale", txId);
     if (events) events.push({ type: "earn", amount: amount, x: x, y: y, label: label || ("+$" + amount) });
     return amount;
   }
@@ -418,12 +420,22 @@
   function operatorStaffed(s) {
     return s.workers.some(function (w) { return w.role === "operator" && w.state === "operate" && !s.resting; });
   }
-  function staffFactor(s) { // trainee operator ramps machines 40% -> 100% with efficiency
+  var UNSTAFFED_RATE = 0.30; // Re-Audit 02: machines crawl at 30% with no operator
+  var BAILOUT_COOLDOWN = 1800;
+  function staffFactor(s) { // trainee operator ramps machines 30% -> 100% with efficiency
     var best = 0;
     s.workers.forEach(function (w) {
       if (w.role === "operator" && w.state === "operate" && !s.resting) best = Math.max(best, workerEfficiency(w));
     });
     return best;
+  }
+  // Reference payback (docs/ACCEPTANCE.md): crusher-only, copper feed,
+  // trained operator. Extra units/min x crush uplift, minus wage; hire / net.
+  function operatorPaybackMin() {
+    var extraPerMin = (1 - UNSTAFFED_RATE) * derived(newState()).crusherRate * 60;
+    var uplift = ORES.copper.price * (CRUSH_MULT - 1);
+    var netPerMin = extraPerMin * uplift - ROLES.operator.wage;
+    return netPerMin > 0 ? ROLES.operator.hire / netPerMin : Infinity;
   }
   function machineStatus(s) {
     var staffed = operatorStaffed(s);
@@ -445,7 +457,7 @@
     var d = derived(s), status = machineStatus(s);
     s.machines.crusher.stall = status.crusher;
     s.machines.smelter.stall = status.smelter;
-    var rateMult = 0.4 + 0.6 * staffFactor(s);
+    var rateMult = UNSTAFFED_RATE + (1 - UNSTAFFED_RATE) * staffFactor(s);
     function run(machine, input, output, rate, opex, onUnit) {
       if (machine.stall !== "running" && machine.stall !== "running-slow") { machine.progress = 0; return; }
       if (s.money < opex * dt) { machine.stall = "paused-no-funds"; return; }
@@ -559,8 +571,23 @@
     });
     return freed;
   }
+  // Grok Re-Audit 02 anti-farm: single outstanding debt, 1800s game-clock
+  // cooldown persisted in save, advance capped min(500,max(120,wagePerMin*5)).
+  // Emergency SALE of own ore always allowed; only the advance is gated.
+  function bailoutStatus(s) {
+    var wage = wagePerMin(s);
+    var cap = Math.min(500, Math.max(120, wage * 5));
+    var target = Math.min(cap, Math.max(100, wage * 2));
+    var cooldownLeft = Math.max(0, Math.ceil((s.bailoutReadyAt || 0) - (s.time || 0)));
+    var debt = s.bailoutDebt || 0;
+    var eligible = debt <= 0 && cooldownLeft <= 0;
+    return { eligible: eligible, debt: debt, cooldownLeft: cooldownLeft, cap: cap,
+      target: target, wagePerMin: wage,
+      advance: eligible ? Math.min(cap, Math.max(0, Math.ceil(target - s.money))) : 0,
+      reason: debt > 0 ? "debt-outstanding" : (cooldownLeft > 0 ? "cooldown" : "ready") };
+  }
   // One-click wage recovery: sell all stored ore now; if still short, town
-  // advance tops treasury to $100 as repayable loan + half-wage throttle 2min.
+  // advance (see bailoutStatus) as repayable loan + half-wage throttle 2min.
   function emergencySell(s, events) {
     var proceeds = 0;
     proceeds += sellBag(s, s.player.bag, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale");
@@ -572,15 +599,21 @@
     Object.keys(s.carts).forEach(function (fid) {
       proceeds += sellBag(s, s.carts[fid].cargo, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     });
-    var advance = 0;
-    if (s.money < 100) {
-      advance = Math.ceil(100 - s.money);
-      s.bailoutDebt = (s.bailoutDebt || 0) + advance;
-      s.money += advance; ledgerPush(s, advance, "bailout-advance");
+    var status = bailoutStatus(s), advance = 0, advanceRejected = null;
+    if (s.money < status.target) {
+      if (status.eligible) {
+        advance = status.advance;
+        s.bailoutDebt = (s.bailoutDebt || 0) + advance;
+        s.bailoutReadyAt = (s.time || 0) + BAILOUT_COOLDOWN;
+        s.money += advance; ledgerPush(s, advance, "bailout-advance");
+      } else advanceRejected = status.reason;
     }
-    s.throttleT = 120; s.resting = false;
-    if (events) events.push({ type: "emergency-sale", proceeds: proceeds, advance: advance, debt: s.bailoutDebt });
-    return { proceeds: proceeds, advance: advance, debt: s.bailoutDebt || 0, money: s.money };
+    if (advance > 0 || proceeds > 0) s.throttleT = 120;
+    s.resting = s.money < 100;
+    if (events) events.push({ type: "emergency-sale", proceeds: proceeds, advance: advance,
+      debt: s.bailoutDebt, advanceRejected: advanceRejected });
+    return { proceeds: proceeds, advance: advance, debt: s.bailoutDebt || 0, money: s.money,
+      advanceRejected: advanceRejected, bailout: bailoutStatus(s) };
   }
   function setState(w, state) { w.state = state; w.stateT = 0; w.sampleT = 0; w.lastX = w.x; w.lastY = w.y; w.stuck = 0; }
   function releaseClaims(s, w) {
@@ -1010,7 +1043,7 @@
       if (missionMetric(s, m.metric) < m.target) break;
       if (s.claimedMissions.indexOf(m.id) < 0) {
         s.claimedMissions.push(m.id);
-        earn(s, m.reward, events, s.player.x, s.player.y, "🏆 " + m.name + " +$" + m.reward, "mission:" + m.id);
+        earn(s, m.reward, events, s.player.x, s.player.y, "🏆 " + m.name + " +$" + m.reward, "mission:" + m.id, "mission:" + m.id);
         if (events) events.push({ type: "mission", id: m.id, name: m.name, reward: m.reward });
       }
       s.mission++;
@@ -1081,7 +1114,10 @@
     var mineRate = miners * 5.2 * minerEff;            // units/min
     var haulRate = haulers > 0 ? haulers * 16 : miners * 3; // transport bottleneck
     var processMult = s.builds.smelter ? INGOT_MULT : (s.builds.crusher ? CRUSH_MULT : 1);
-    var machineRate = (s.builds.crusher ? d.crusherRate * 60 : Infinity);
+    var opEff = 0;
+    s.workers.forEach(function (w) { if (w.role === "operator") opEff = Math.max(opEff, workerEfficiency(w)); });
+    var machineRate = (s.builds.crusher
+      ? d.crusherRate * 60 * (UNSTAFFED_RATE + (1 - UNSTAFFED_RATE) * opEff) : Infinity);
     var unitsPerMin = Math.min(mineRate, haulRate, machineRate);
     var grossPerMin = unitsPerMin * bestPrice * processMult * d.priceMult;
     var wagesPerMin = wagePerMin(s);
@@ -1095,7 +1131,8 @@
   /* ---------- save / migration ---------- */
   function serialize(s) {
     return JSON.stringify({
-      bailoutDebt: s.bailoutDebt || 0, throttleT: s.throttleT || 0, offlineClaim: s.offlineClaim || null,
+      bailoutDebt: s.bailoutDebt || 0, bailoutReadyAt: s.bailoutReadyAt || 0,
+      throttleT: s.throttleT || 0, offlineClaim: s.offlineClaim || null,
       schema: SCHEMA, marker: MARKER, seed: s.seed, time: Math.round(s.time), dayT: s.dayT,
       money: Math.round(s.money), totalEarned: Math.round(s.totalEarned),
       player: { x: Math.round(s.player.x), floor: s.player.floor, bag: s.player.bag, pickWear: s.player.pickWear },
@@ -1103,7 +1140,11 @@
       upgrades: s.upgrades, builds: s.builds, addons: s.addons,
       workers: s.workers.map(function (w) { return { role: w.role, name: w.name, bag: w.bag, age: Math.round(w.age || 0) }; }),
       piles: s.piles.slice(0, 120).map(function (p) { return { x: Math.round(p.x), floor: p.floor, bag: p.bag }; }),
-      carts: Object.keys(s.carts).map(function (fid) { return { floor: fid, cargo: s.carts[fid].cargo }; }),
+      // Transit policy (Re-Audit 02): explicit resume — cart state/position/
+      // cargo survive save/force-close/offline; cargo neither lost nor duped.
+      carts: Object.keys(s.carts).map(function (fid) { var c = s.carts[fid];
+        return { floor: fid, cargo: c.cargo, state: c.state, x: Math.round(c.x),
+                 y: Math.round(c.y), convT: c.convT || 0 }; }),
       nodes: s.nodes.filter(function (n) { return n.discovered || n.amount !== n.maxAmount; })
         .map(function (n) { return [n.id, n.amount, n.discovered ? 1 : 0]; }),
       mission: s.mission, claimedMissions: s.claimedMissions, stats: s.stats,
@@ -1153,7 +1194,14 @@
       if (bagCount(bag) > 0) s.piles.push({ id: ++s.pileSeq, x: po.x, floor: po.floor, bag: bag, claimedBy: null });
     });
     (o.carts || []).forEach(function (co) {
-      if (s.carts[co.floor]) s.carts[co.floor].cargo = cleanBag(co.cargo);
+      var cart = s.carts[co.floor]; if (!cart) return;
+      cart.cargo = cleanBag(co.cargo);
+      var states = ["loading", "to-shaft", "rising", "waiting-space", "returning"];
+      if (states.indexOf(co.state) >= 0) cart.state = co.state;
+      if (typeof co.x === "number") cart.x = clamp(co.x, WORLD.shaftX, CART_X);
+      if (typeof co.y === "number") cart.y = clamp(co.y, WORLD.surfaceY, floorById(co.floor).y);
+      cart.convT = clamp(+co.convT || 0, 0, 1);
+      if (cart.state === "loading") { cart.x = CART_X; cart.y = floorById(co.floor).y; }
     });
     (o.nodes || []).forEach(function (na) {
       var n = s.nodes[na[0]];
@@ -1172,6 +1220,7 @@
     if (o.settings) s.settings = o.settings;
     s.sellMode = o.sellMode || "best";
     s.bailoutDebt = Math.max(0, +o.bailoutDebt || 0);
+    s.bailoutReadyAt = Math.max(0, +o.bailoutReadyAt || 0);
     s.throttleT = Math.max(0, +o.throttleT || 0);
     s.offlineClaim = o.offlineClaim || null;
     s.ledger = o.ledger || [];
@@ -1209,7 +1258,9 @@
     CRUSHER_X: CRUSHER_X, SMELTER_X: SMELTER_X, BUNK_X: BUNK_X,
     CRUSH_MULT: CRUSH_MULT, INGOT_MULT: INGOT_MULT, OFFLINE_EFF: OFFLINE_EFF,
     PRICE_MULT_CAP: PRICE_MULT_CAP, CLAIM_TTL: CLAIM_TTL, RAMP_SEC: RAMP_SEC,
-    emergencySell: emergencySell, workerEfficiency: workerEfficiency, sweepClaims: sweepClaims,
+    emergencySell: emergencySell, bailoutStatus: bailoutStatus, BAILOUT_COOLDOWN: BAILOUT_COOLDOWN,
+    UNSTAFFED_RATE: UNSTAFFED_RATE, operatorPaybackMin: operatorPaybackMin,
+    workerEfficiency: workerEfficiency, sweepClaims: sweepClaims,
     offlineClaimDecision: offlineClaimDecision,
     newState: newState, derived: derived, tick: tick, doAction: doAction,
     contextAction: contextAction, tutorialHint: tutorialHint,

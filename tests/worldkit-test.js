@@ -268,7 +268,7 @@ for (const f of ["persistence.js", "economy.js", "crew.js", "production.js",
   const s = Motherlode.newState(20270101); s.money = 777;
   ok(wk.save(s).ok, "motherlode adapter atomic save");
   eq(wk.load().state.money, 777, "motherlode adapter round-trip money");
-  eq(wk.roles.wagePerMin([{ role: "miner" }, { role: "hauler" }, { role: "operator" }]), 90,
+  eq(wk.roles.wagePerMin([{ role: "miner" }, { role: "hauler" }, { role: "operator" }]), 140,
      "motherlode role registry wages from engine data");
   ok(wk.roles.can("operator", "operate-machine"), "operator capability");
   const ratio = wk.processingRatioCheck("gold");
@@ -277,6 +277,72 @@ for (const f of ["persistence.js", "economy.js", "crew.js", "production.js",
      ", ingot " + Motherlode.INGOT_MULT + ")");
   ok(wk.claimOffline(123456).granted, "motherlode offline claim grants once");
   ok(!wk.claimOffline(123456).granted, "motherlode offline claim duplicate rejected");
+}
+
+
+/* ---------- WK-05 wiring smoke: games boot through adapters ---------- */
+{
+  const Timber = require(path.join(ROOT, "files/arcade/timber-empire/engine.js"));
+  const TimberAdapter = require(path.join(WK, "timber-adapter.js"));
+  const Mine = require(path.join(ROOT, "files/arcade/motherlode-mine/engine.js"));
+  const MineAdapter = require(path.join(WK, "motherlode-adapter.js"));
+
+  /* index.html includes worldkit in README order, source and deploy */
+  for (const [game, adapter] of [["timber-empire", "timber-adapter"], ["motherlode-mine", "motherlode-adapter"]]) {
+    for (const base of ["files/arcade", "hidden_files/pages-deploy"]) {
+      const html = fs.readFileSync(path.join(ROOT, base, game, "index.html"), "utf8");
+      const order = ["../arcade/passport.js", "../arcade/worldkit/persistence.js",
+        "../arcade/worldkit/economy.js", "../arcade/worldkit/crew.js",
+        "../arcade/worldkit/production.js", "../arcade/worldkit/" + adapter + ".js",
+        "engine.js", "game.js"].map(s => html.indexOf(s));
+      ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])),
+         game + " worldkit include order (" + base + ")");
+      const js = fs.readFileSync(path.join(ROOT, base, game, "game.js"), "utf8");
+      ok(js.includes("WorldKit" + (game === "timber-empire" ? "Timber" : "Motherlode") + ".attach"),
+         game + " game.js attaches adapter (" + base + ")");
+    }
+  }
+
+  /* Timber: save round-trip via adapter + duplicate offline grant clawback */
+  {
+    const storage = P.memoryStorage();
+    const wk = TimberAdapter.attach(Timber, { storage });
+    const base = Timber.newState(2); base.coins = 100000;
+    Timber.build(base, "huts"); Timber.hire(base); Timber.hire(base);
+    const o = JSON.parse(Timber.serialize(base));
+    o.lastSeen = Date.now() - 3600 * 1000; /* away 1h: offline grant due */
+    const raw = JSON.stringify(o);
+    storage.setItem(Timber.SAVE_KEY, raw);
+    const first = wk.load();
+    ok(first.offline > 0, "timber wired load grants offline once: " + first.offline);
+    eq(first.state.coins, o.coins + first.offline, "timber wired grant credited");
+    ok(first.state.ledger.some(e => e.id === "offline:" + o.lastSeen),
+       "timber offline ledger entry carries tx id");
+    /* second tab / rapid reload with the same lastSeen stamp */
+    storage.setItem(Timber.SAVE_KEY, raw);
+    const second = wk.load();
+    eq(second.offline, 0, "timber duplicate offline grant clawed back");
+    eq(second.state.coins, o.coins, "timber clawback restores coins");
+    ok(!second.state.ledger.some(e => e.reason === "offline" && e.delta > 0),
+       "timber clawback removes offline ledger entry");
+    /* adapter save round-trip preserves state + key */
+    second.state.coins = 424242;
+    ok(wk.save(second.state).ok, "timber wired atomic save");
+    eq(JSON.parse(storage.getItem(Timber.SAVE_KEY)).coins, 424242,
+       "timber wired save writes same key/format");
+  }
+
+  /* Motherlode: save round-trip via adapter + claim-before-grant duplicate */
+  {
+    const storage = P.memoryStorage();
+    const wk = MineAdapter.attach(Mine, { storage });
+    const s = Mine.newState(20270101); s.money = 31337;
+    ok(wk.save(s).ok, "motherlode wired atomic save");
+    eq(wk.load().state.money, 31337, "motherlode wired round-trip money");
+    const stamp = Date.now() - 3600 * 1000;
+    ok(wk.claimOffline(stamp).granted, "motherlode wired offline claim grants");
+    ok(!wk.claimOffline(stamp).granted, "motherlode wired duplicate claim rejected");
+  }
 }
 
 console.log(pass + " PASS, " + fail + " FAIL");

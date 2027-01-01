@@ -18,6 +18,7 @@
   var OFFLINE_EFF = 0.18;     // offline net target <=25% of same-duration active net
   var CLAIM_TTL = 60;         // seconds a tree/pickup reservation may sit orphaned
   var RAMP_SEC = 180;         // new hires train 55% -> 100% efficiency over 3 minutes
+  var BAILOUT_COOLDOWN = 1800; // Grok Re-Audit 02: one advance per 30 min of game clock
 
   var SPECIES = {
     pine:    { name: "Pine",    hp: 3,  logs: 3, value: 8,   regrow: 45,  zone: "Pinewood" },
@@ -126,7 +127,7 @@
       stats: { trees: 0, soldLogs: 0, soldPlanks: 0, workersHired: 0, chops: 0 },
       truck: { state: "loading", cargo: 0, cargoValue: 0, t: 0, wait: 0 },
       ledger: [], wageAcc: 0, opexAcc: 0, workersPaused: false, machinesPaused: false,
-      clock: 0, bailoutDebt: 0, throttleT: 0, offlineClaim: null,
+      clock: 0, bailoutDebt: 0, bailoutReadyAt: 0, throttleT: 0, offlineClaim: null,
       settings: { sfx: 0.8, amb: 0.5, shake: true },
       lastSeen: 0, muted: false
     };
@@ -188,7 +189,7 @@
   }
   function workerCost(s) { return Math.round(400 * Math.pow(1.5, s.workers.length)); }
 
-  function ledgerPush(s, delta, reason) {
+  function ledgerPush(s, delta, reason, txId) {
     if (!s.ledger) s.ledger = [];
     var r = reason || "misc";
     // recurring charges aggregate into one readable line instead of flooding
@@ -201,15 +202,16 @@
       }
     }
     var last = s.ledger[s.ledger.length - 1];
-    if (last && last.reason === r && Math.sign(last.delta) === Math.sign(delta)) last.delta += Math.round(delta);
-    else s.ledger.push({ t: Math.round((s.time || 0) * 1000), delta: Math.round(delta), reason: r });
+    if (!txId && last && last.reason === r && Math.sign(last.delta) === Math.sign(delta)) last.delta += Math.round(delta);
+    else { var entry = { t: Math.round((s.time || 0) * 1000), delta: Math.round(delta), reason: r };
+           if (txId) entry.id = txId; s.ledger.push(entry); }
     if (s.ledger.length > 60) s.ledger.splice(0, s.ledger.length - 60);
   }
   function spend(s, amount, reason) {
     if (s.coins < amount) return false;
     s.coins -= amount; ledgerPush(s, -amount, reason || "purchase"); return true;
   }
-  function earn(s, amount, events, x, y, label, reason) {
+  function earn(s, amount, events, x, y, label, reason, txId) {
     amount = Math.round(amount);
     if (amount <= 0) return 0;
     s.earned += amount;
@@ -219,7 +221,7 @@
       repay = Math.min(s.bailoutDebt, Math.floor(amount * 0.5));
       if (repay > 0) { s.bailoutDebt -= repay; ledgerPush(s, -repay, "bailout-repay"); }
     }
-    s.coins += amount - repay; ledgerPush(s, amount, reason || "sale");
+    s.coins += amount - repay; ledgerPush(s, amount, reason || "sale", txId);
     if (events) events.push({ type: "earn", amount: amount, x: x, y: y, label: label || ("+$" + amount) });
     return amount;
   }
@@ -293,9 +295,25 @@
     });
     return freed;
   }
+  // Grok Re-Audit 02 anti-farm: a single outstanding bail-out debt, a
+  // 1800s game-clock cooldown persisted in the save, and an advance capped
+  // at min(500, max(120, wagePerMin*5)). Emergency SALE of own stock is
+  // always allowed; only the town advance is gated.
+  function bailoutStatus(s) {
+    var wagePerMin = s.workers.length * WAGE_PER_MIN;
+    var cap = Math.min(500, Math.max(120, wagePerMin * 5));
+    var target = Math.min(cap, Math.max(100, wagePerMin * 2));
+    var cooldownLeft = Math.max(0, Math.ceil((s.bailoutReadyAt || 0) - (s.clock || 0)));
+    var debt = s.bailoutDebt || 0;
+    var eligible = debt <= 0 && cooldownLeft <= 0;
+    return { eligible: eligible, debt: debt, cooldownLeft: cooldownLeft, cap: cap,
+      target: target, wagePerMin: wagePerMin,
+      advance: eligible ? Math.min(cap, Math.max(0, Math.ceil(target - s.coins))) : 0,
+      reason: debt > 0 ? "debt-outstanding" : (cooldownLeft > 0 ? "cooldown" : "ready") };
+  }
   // One-click wage recovery: sell every stored log/plank now; if that still
-  // cannot restart the crew, a town advance tops the treasury to $100 as a
-  // repayable loan, and wages throttle to half for 2 minutes. Never a soft-lock.
+  // cannot restart the crew, a town advance (see bailoutStatus) tops the
+  // treasury up as a repayable loan, wages throttle half for 2 minutes.
   function emergencySell(s, events) {
     var d = derived(s), proceeds = 0;
     function sellValue(value, reason) {
@@ -309,15 +327,21 @@
       sellValue(s.pickups[i].logs * s.pickups[i].value, "emergency-sale");
       s.stats.soldLogs += s.pickups[i].logs; s.pickups.splice(i, 1);
     }
-    var advance = 0;
-    if (s.coins < 100) {
-      advance = Math.ceil(100 - s.coins);
-      s.bailoutDebt = (s.bailoutDebt || 0) + advance;
-      s.coins += advance; ledgerPush(s, advance, "bailout-advance");
+    var status = bailoutStatus(s), advance = 0, advanceRejected = null;
+    if (s.coins < status.target) {
+      if (status.eligible) {
+        advance = status.advance;
+        s.bailoutDebt = (s.bailoutDebt || 0) + advance;
+        s.bailoutReadyAt = (s.clock || 0) + BAILOUT_COOLDOWN;
+        s.coins += advance; ledgerPush(s, advance, "bailout-advance");
+      } else advanceRejected = status.reason;
     }
-    s.throttleT = 120; s.workersPaused = false; s.machinesPaused = false;
-    if (events) events.push({ type: "emergency-sale", proceeds: proceeds, advance: advance, debt: s.bailoutDebt });
-    return { proceeds: proceeds, advance: advance, debt: s.bailoutDebt || 0, coins: s.coins };
+    if (advance > 0 || proceeds > 0) s.throttleT = 120;
+    s.workersPaused = s.coins < 100; s.machinesPaused = s.coins < 100;
+    if (events) events.push({ type: "emergency-sale", proceeds: proceeds, advance: advance,
+      debt: s.bailoutDebt, advanceRejected: advanceRejected });
+    return { proceeds: proceeds, advance: advance, debt: s.bailoutDebt || 0, coins: s.coins,
+      advanceRejected: advanceRejected, bailout: bailoutStatus(s) };
   }
 
   function treeAvailable(s, t) {
@@ -559,7 +583,7 @@
       s.quest++;
       if (s.claimedQuests.indexOf(q.id) >= 0) continue; // reward once, even across reloads
       s.claimedQuests.push(q.id);
-      earn(s, q.reward, events, s.player.x, s.player.y - 70, "🏆 " + q.title + " +$" + q.reward, "quest:" + q.id);
+      earn(s, q.reward, events, s.player.x, s.player.y - 70, "🏆 " + q.title + " +$" + q.reward, "quest:" + q.id, "quest:" + q.id);
       if (events) events.push({ type: "quest", quest: q });
     }
   }
@@ -737,14 +761,20 @@
   function serialize(s) {
     var now = Date.now();
     return JSON.stringify({ v: 2, marker: GOLD_MARKER, coins: s.coins, earned: s.earned,
-      clock: s.clock || 0, bailoutDebt: s.bailoutDebt || 0, throttleT: s.throttleT || 0,
+      clock: s.clock || 0, bailoutDebt: s.bailoutDebt || 0, bailoutReadyAt: s.bailoutReadyAt || 0,
+      throttleT: s.throttleT || 0,
       offlineClaim: s.offlineClaim || null,
       logs: s.logs, logValue: s.logValue, stockpile: s.stockpile, stockpileValue: s.stockpileValue,
       planks: s.planks, plankValueTotal: s.plankValueTotal, sellMode: s.sellMode,
       buildings: s.buildings, upgrades: s.upgrades, addons: s.addons,
       quest: s.quest, claimedQuests: s.claimedQuests || [], stats: s.stats, muted: s.muted,
       settings: s.settings, time: s.time, ledger: (s.ledger || []).slice(-30),
-      truck: { state: s.truck.state, cargo: s.truck.cargo, cargoValue: s.truck.cargoValue, t: s.truck.t },
+      // Transit policy (Re-Audit 02): explicit resume — an away truck keeps
+      // cargo, trip timer and sold flag across save/force-close/offline, so
+      // the load is neither lost nor sold twice. Offline claim never
+      // touches truck cargo.
+      truck: { state: s.truck.state, cargo: s.truck.cargo, cargoValue: s.truck.cargoValue,
+               t: s.truck.t, wait: s.truck.wait || 0, sold: !!s.truck.sold },
       workersPaused: !!s.workersPaused,
       pickups: s.pickups.map(function (pk) { return [Math.round(pk.x), Math.round(pk.y), pk.logs, pk.value]; }),
       workers: s.workers.map(function (w) {
@@ -812,10 +842,13 @@
         s.truck = { state: o.truck.state === "away" ? "away" : "loading",
           cargo: clamp(+o.truck.cargo || 0, 0, d.truckCapacity),
           cargoValue: Math.max(0, +o.truck.cargoValue || 0), t: clamp(+o.truck.t || 0, 0, d.truckTripSec),
-          wait: 0, sold: o.truck.state === "away" && (+o.truck.t || 0) >= d.truckTripSec / 2 };
+          wait: Math.max(0, +o.truck.wait || 0),
+          sold: typeof o.truck.sold === "boolean" ? o.truck.sold
+            : (o.truck.state === "away" && (+o.truck.t || 0) >= d.truckTripSec / 2) };
       }
       s.workersPaused = !!o.workersPaused; s.machinesPaused = s.workersPaused;
       s.clock = +o.clock || 0; s.bailoutDebt = Math.max(0, +o.bailoutDebt || 0);
+      s.bailoutReadyAt = Math.max(0, +o.bailoutReadyAt || 0);
       s.throttleT = Math.max(0, +o.throttleT || 0); s.offlineClaim = o.offlineClaim || null;
       var savedWorkers = Array.isArray(o.workers) ? o.workers : null;
       var n = clamp(savedWorkers ? savedWorkers.length : (o.workerCount || 0), 0, 30);
@@ -835,7 +868,7 @@
       var now = (opts && opts.now) || Date.now();
       var decision = offlineClaimDecision(o.lastSeen, opts && opts.offlineClaim, now);
       var offline = (o.lastSeen && decision.grant) ? offlineEarnings(s, (now - o.lastSeen) / 1000) : 0;
-      if (offline > 0) { s.coins += offline; s.earned += offline; ledgerPush(s, offline, "offline"); s.offlineClaim = decision.claim; }
+      if (offline > 0) { s.coins += offline; s.earned += offline; ledgerPush(s, offline, "offline", "offline:" + o.lastSeen); s.offlineClaim = decision.claim; }
       return { state: s, offline: offline, migrated: migrated, claim: decision.claim, offlineBlocked: decision.blocked };
     } catch (e) { return { state: s, offline: 0, migrated: false, corrupt: true }; }
   }
@@ -848,7 +881,8 @@
     offlineBreakdown: offlineBreakdown, machineStatus: machineStatus, workerStatus: workerStatus,
     truckThroughput: truckThroughput, WAGE_PER_MIN: WAGE_PER_MIN, OPEX: OPEX, GOLD_MARKER: GOLD_MARKER,
     PRICE_MUL_CAP: PRICE_MUL_CAP, OFFLINE_EFF: OFFLINE_EFF, CLAIM_TTL: CLAIM_TTL, RAMP_SEC: RAMP_SEC,
-    emergencySell: emergencySell, workerEfficiency: workerEfficiency, sweepClaims: sweepClaims,
+    emergencySell: emergencySell, bailoutStatus: bailoutStatus, BAILOUT_COOLDOWN: BAILOUT_COOLDOWN,
+    workerEfficiency: workerEfficiency, sweepClaims: sweepClaims,
     offlineClaimDecision: offlineClaimDecision,
     serialize: serialize, deserialize: deserialize, isValidSave: isValidSave, zoneSpecies: zoneSpecies, dist: dist };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

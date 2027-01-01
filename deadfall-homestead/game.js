@@ -69,7 +69,7 @@ function joyEnd(){joy.active=false;joy.x=joy.y=0;knob.style.transform="translate
 joyEl.addEventListener("pointerup",joyEnd);joyEl.addEventListener("pointercancel",joyEnd);
 canvas.addEventListener("pointerdown",function(e){
   if(!buildSel||s.zone!=="home")return;
-  var wx=e.clientX-W/2+cam.x,wy=e.clientY-H/2+cam.y;
+  var ZOOM=W<700?1.45:1.1,wx=(e.clientX-W/2)/ZOOM+cam.x,wy=(e.clientY-H/2)/ZOOM+cam.y;
   var gx=Math.floor((wx-E.PLOT.x)/E.PLOT.tile),gy=Math.floor((wy-E.PLOT.y)/E.PLOT.tile);
   if(buildSel==="demolish"){var d=E.demolish(s,gx,gy);toast(d.ok?"Demolished, half refunded to storage":"Nothing there");}
   else{var r=E.build(s,buildSel,gx,gy);
@@ -245,7 +245,8 @@ $("btnReset").onclick=function(){if(confirm("Start a new survivor? Current homes
 /* --- simulation --- */
 var last=performance.now(),needAcc=0;
 function step(now){
-  requestAnimationFrame(step);
+  var autoT=0;
+requestAnimationFrame(step);
   var dt=Math.min(0.05,(now-last)/1000);last=now;
   if(!playing||paused){draw();return;}
   attackCd=Math.max(0,attackCd-dt);
@@ -286,6 +287,17 @@ function step(now){
     if(r.newDay){refreshContent();toast("🌅 Day "+s.day);checkQuests();}
     if(r.cold&&Math.random()<0.3)toast("🥶 Freezing! Craft/buy a warm coat");
     updateHUD();}
+  /* polish1 proximity auto: loot/chop/mine/garden/rain; bed/storage/enemy never auto */
+  autoT-=dt;
+  if(autoT<=0&&!buildSel){
+    var ac=nearest(content.containers.filter(function(x){return !x.looted;}),80);
+    var an=nearest(content.nodes.filter(function(x){return x.hp>0;}),80);
+    var ag=false;
+    if(s.zone==="home"){var ggx=Math.floor((s.player.x-E.PLOT.x)/E.PLOT.tile),ggy=Math.floor((s.player.y-E.PLOT.y)/E.PLOT.tile);
+      var gb=s.buildings[ggx+","+ggy];
+      ag=gb&&((gb.type==="garden"&&s.garden[ggx+","+ggy]&&s.garden[ggx+","+ggy].growth>=100)||(gb.type==="rain"&&s.rainWater>=1));}
+    if(ac||an||ag){ doAction(); autoT=0.55; }
+  }
   var hint=currentHint(),hintEl=$("hint");
   if(hint){hintEl.textContent=hint;hintEl.classList.remove("hidden");}else hintEl.classList.add("hidden");
   cam.x+=(s.player.x-cam.x)*Math.min(1,dt*6);cam.y+=(s.player.y-cam.y)*Math.min(1,dt*6);
@@ -299,7 +311,7 @@ var GROUND={home:"#3d5a34",forest:"#2c4a2e",town:"#4a4a44",farm:"#6b7a35",harbou
 function draw(){
   var z=E.ZONES[s.zone];
   ctx.fillStyle=GROUND[s.zone];ctx.fillRect(0,0,W,H);
-  ctx.save();ctx.translate(W/2-cam.x,H/2-cam.y);
+  var ZOOM=W<700?1.45:1.1;ctx.save();ctx.translate(W/2,H/2);ctx.scale(ZOOM,ZOOM);ctx.translate(-cam.x,-cam.y);
   /* ground texture */
   ctx.fillStyle="rgba(255,255,255,0.04)";
   for(var gx=0;gx<z.w;gx+=96)for(var gy=0;gy<z.h;gy+=96)if((gx+gy)%192===0)ctx.fillRect(gx,gy,96,96);
@@ -384,4 +396,6 @@ function drawMinimap(z){
   mmx.fillStyle="#fff";mmx.beginPath();mmx.arc(px(s.player.x),py(s.player.y),4,0,7);mmx.fill();
 }
 updateHUD();
+
+window.__saveNow=function(){try{save()}catch(e){}};/*save-guard*/
 })();

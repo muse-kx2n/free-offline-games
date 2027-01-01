@@ -7,7 +7,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0d1020;font
 #topbar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;display:flex;gap:6px;align-items:center}
 .pill{background:rgba(13,16,32,.82);border:1px solid rgba(212,175,55,.55);border-radius:999px;padding:6px 12px;font-weight:800;font-size:15px;box-shadow:0 2px 10px rgba(0,0,0,.45);white-space:nowrap}
 #coins{color:#ffd75e}
-.iconbtn{pointer-events:auto;background:rgba(13,16,32,.85);border:1px solid rgba(212,175,55,.55);color:#f3ead2;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;flex:none}
+.iconbtn{pointer-events:auto;background:rgba(13,16,32,.85);border:1px solid rgba(212,175,55,.55);color:#f3ead2;border-radius:50%;width:48px;height:48px;font-size:18px;cursor:pointer;flex:none}
 #topbar .iconbtn{margin-left:auto}
 #topbar .iconbtn+.iconbtn{margin-left:0}
 #quest{position:absolute;top:calc(env(safe-area-inset-top,0px) + 56px);left:8px;max-width:72vw;background:rgba(13,16,32,.78);border-left:4px solid #d4af37;border-radius:10px;padding:7px 11px;font-size:13px;line-height:1.35}
@@ -22,7 +22,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0d1020;font
 #btnAction span{font-size:14px;letter-spacing:2px}
 #btnAction:active{transform:scale(.94)}
 #dock{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;justify-content:center;gap:8px;pointer-events:auto;padding:0 8px}
-#dock button{background:rgba(13,16,32,.88);border:1px solid rgba(212,175,55,.6);color:#f3ead2;border-radius:14px;padding:8px 10px;font-size:20px;cursor:pointer;display:flex;flex-direction:column;align-items:center;min-width:62px}
+#dock button{background:rgba(13,16,32,.88);border:1px solid rgba(212,175,55,.6);color:#f3ead2;border-radius:14px;padding:8px 10px;font-size:20px;cursor:pointer;display:flex;flex-direction:column;align-items:center;min-width:62pxmin-height:52px;}
 #dock button span{font-size:11px;font-weight:700;margin-top:2px}
 /* Menu / overlays */
 #menu,#pause{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,rgba(58,48,110,.55),rgba(5,6,16,.9));padding:16px}
@@ -57,7 +57,7 @@ h2{margin:4px 0 12px;color:#ffd75e;font-family:Georgia,serif;letter-spacing:1px}
 
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 196px);background:rgba(13,16,32,.92);border:1px solid #ffd75e;border-radius:999px;padding:9px 16px;font-weight:800;font-size:14px;text-align:center;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.5);pointer-events:none;animation:hintPulse 1.6s ease-in-out infinite}
 @keyframes hintPulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.04)}}
-.sellbtn{pointer-events:auto;cursor:pointer;color:#ffe9a8;font-family:inherit}
+.sellbtn{min-height:44px;pointer-events:auto;cursor:pointer;color:#ffe9a8;font-family:inherit}
 .setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;font-size:14px;margin:10px 2px;color:#e8dcbb}
 .setrow input[type=range]{flex:1;accent-color:#d4a017}
 .setrow input[type=checkbox]{width:22px;height:22px;accent-color:#d4a017}

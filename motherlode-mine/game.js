@@ -562,7 +562,7 @@
     // camera follow with lead + shake
     var tx = p.x + p.face * 60, ty = p.y - 60;
     cam.x += (tx - cam.x) * 0.08; cam.y += (ty - cam.y) * 0.08;
-    var scale = Math.max(0.62, Math.min(1.05, W / 760));
+    var scale = W<700 ? Math.max(0.95, Math.min(1.2, W/430)) : Math.max(0.8, Math.min(1.05, W / 760)); /* polish1 */
     var shx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
     var shy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
     shake = Math.max(0, shake - 0.5);
@@ -601,6 +601,7 @@
         if (bot < viewT || top > viewB) return;
         ctx.fillStyle = ZONE_WALL[f.zone];
         ctx.fillRect(SX(120), SY(top), (2480 - 120) * scale, (bot - top) * scale);
+        if (window.MidnightArt) MidnightArt.texture(ctx, "stone", SX(120), SY(top), (2480 - 120) * scale, (bot - top) * scale, 0.42);
         // strata lines
         ctx.strokeStyle = "rgba(255,255,255,.045)"; ctx.lineWidth = 7;
         for (var ly = top + 34; ly < bot; ly += 44) {
@@ -893,7 +894,10 @@
     if (playing && !paused) {
       var ki = keyInput();
       var inp = { x: joyActive ? input.x : ki.x, y: joyActive ? input.y : ki.y };
-      if (actionHeld) {
+      /* polish1 proximity auto: mine/load/send/sell repeat; repair/lift/prospect never auto */
+      var autoAct = E.contextAction(state);
+      var autoOk = ["mine","deposit","send-cart","sell"].indexOf(autoAct.id) >= 0;
+      if (actionHeld || autoOk) {
         actionTimer -= dt;
         if (actionTimer <= 0) { pressAction(); actionTimer = 0.46; }
       }
@@ -1001,4 +1005,6 @@
     state.settings.shake = e.target.checked; saveGame();
   });
   refreshHUD();
+
+window.__saveNow=function(){try{saveGame()}catch(e){}};/*save-guard*/
 })();

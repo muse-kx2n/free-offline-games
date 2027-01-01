@@ -213,20 +213,20 @@ function doAction(a){
 /* ---------- interact ---------- */
 function nearestContext(){
   var pl=S.player,best=null,bd=1e9;
-  function consider(x,y,label,fn){ var d=Math.hypot(pl.x-x,pl.y-y);
-    if(d<150&&d<bd){ bd=d; best={label:label,fn:fn}; } }
+  function consider(x,y,label,fn,auto){ var d=Math.hypot(pl.x-x,pl.y-y);
+    if(d<150&&d<bd){ bd=d; best={label:label,fn:fn,auto:auto||null}; } }
   Object.keys(E.BIZ).forEach(function(id){ var d=E.BIZ[id],b=S.biz[id];
     if(!b.owned) consider(d.door.x,d.door.y,'BUY '+E.moneyFmt(d.plot),function(){act(E.buyPlot(S,id),'Plot bought!');});
     else if(!b.built) consider(d.door.x,d.door.y,'BUILD '+E.moneyFmt(d.build),function(){act(E.buildBiz(S,id),'Built!');});
     else {
       if(S.player.carry&&E.PRODUCTS[S.player.carry.prod].biz===id)
-        consider(d.x+d.w/2,d.y+150,'STOCK SHELF',function(){act(E.stockShelf(S,id),'Shelves stocked 📦');});
-      if(b.till>0) consider(d.counter.x,d.counter.y,'COLLECT '+E.moneyFmt(b.till),function(){act(E.collectTill(S,id));});
+        consider(d.x+d.w/2,d.y+150,'⚡ STOCK SHELF',function(){act(E.stockShelf(S,id),'Shelves stocked 📦');},'stock:'+id);
+      if(b.till>0) consider(d.counter.x,d.counter.y,'⚡ COLLECT '+E.moneyFmt(b.till),function(){act(E.collectTill(S,id));},'collect:'+id);
       consider(d.door.x,d.door.y,b.open?'CLOSE SHOP':'OPEN SHOP',function(){act(E.toggleOpen(S,id));});
     }
   });
-  consider(E.WAREHOUSE.door.x,E.WAREHOUSE.door.y+20,S.player.carry?'WAREHOUSE':'TAKE CRATE',
-    function(){ openPanel('order'); });
+  consider(E.WAREHOUSE.door.x,E.WAREHOUSE.door.y+20,'⚡ WAREHOUSE',
+    function(){ openPanel('order'); },'warehouse');
   if(S.workers.some(function(w){return w.resting;}))
     consider(S.player.x,S.player.y,'RECOVER 💰',function(){act(E.recoverTreasury(S),'Crew back to work');});
   return best;
@@ -305,7 +305,9 @@ function drawBuilding(id,cx,cy){
     [[70,240],[d.w-70,240],[70,150]].forEach(function(t){ctx.fillText('🪑',x+t[0],y+t[1]);}); }
 }
 function draw(){
-  var W=innerWidth,H=innerHeight;
+  var ZOOM=innerWidth<700?1.45:1.12, dpr=Math.min(2,window.devicePixelRatio||1);
+  ctx.setTransform(dpr*ZOOM,0,0,dpr*ZOOM,0,0);
+  var W=innerWidth/ZOOM,H=innerHeight/ZOOM;
   cam.x+=(S.player.x-cam.x)*0.08; cam.y+=(S.player.y-cam.y)*0.08;
   var cx=cam.x-W/2,cy=cam.y-H/2;
   if(shake>0){ cx+=(Math.random()-0.5)*shake; cy+=(Math.random()-0.5)*shake; shake*=0.85; }
@@ -324,12 +326,14 @@ function draw(){
   ctx.fillStyle='#1e3a2a'; rr(1080-cx,680-cy,470,300,24); ctx.fill();
   ctx.font='34px system-ui'; ctx.textAlign='center';
   [[1160,760],[1300,720],[1450,790],[1210,900],[1400,920]].forEach(function(t){
-    ctx.fillText('🌳',t[0]-cx,t[1]-cy); });
+    if(window.MidnightArt) MidnightArt.tree(ctx,t[0]-cx,t[1]-cy,0.92,null,performance.now());
+    else ctx.fillText('🌳',t[0]-cx,t[1]-cy); });
   ctx.fillStyle='#ffe9a8'; ctx.font='800 15px system-ui';
   ctx.fillText('🌙 Midnight Park — reputation grows here',1315-cx,975-cy);
   // warehouse
   var wh=E.WAREHOUSE,wx=wh.x-cx,wy=wh.y-cy;
   ctx.fillStyle='#2e3448'; rr(wx,wy,wh.w,wh.h,14); ctx.fill();
+  if(window.MidnightArt) MidnightArt.texture(ctx,'metal',wx,wy,wh.w,wh.h,0.34);
   ctx.strokeStyle='#11162a'; ctx.lineWidth=16; rr(wx+8,wy+8,wh.w-16,wh.h-16,12); ctx.stroke();
   ctx.fillStyle='#3d5a80'; rr(wx+wh.w/2-160,wy-24,320,42,10); ctx.fill();
   ctx.strokeStyle='#d4af37'; ctx.lineWidth=2; rr(wx+wh.w/2-160,wy-24,320,42,10); ctx.stroke();
@@ -337,7 +341,8 @@ function draw(){
   ctx.fillText('🏭 District Warehouse '+E.warehouseTotal(S)+'/'+E.warehouseCap(S),wx+wh.w/2,wy+4);
   var crates=Math.min(18,Math.ceil(E.warehouseTotal(S)/8));
   ctx.font='26px system-ui';
-  for(var ci=0;ci<crates;ci++) ctx.fillText('📦',wx+60+(ci%6)*52,wy+90+Math.floor(ci/6)*54);
+  for(var ci=0;ci<crates;ci++){ if(window.MidnightArt) MidnightArt.crate(ctx,wx+60+(ci%6)*52,wy+82+Math.floor(ci/6)*54,0.92);
+    else ctx.fillText('📦',wx+60+(ci%6)*52,wy+90+Math.floor(ci/6)*54); }
   ctx.font='700 13px system-ui'; ctx.fillStyle='#cfc6ab';
   var whLines=Object.keys(E.PRODUCTS).filter(function(p){return S.warehouse.stock[p]>0;})
     .map(function(p){return E.PRODUCTS[p].icon+S.warehouse.stock[p];}).join('  ');
@@ -346,7 +351,8 @@ function draw(){
   Object.keys(E.BIZ).forEach(function(id){ drawBuilding(id,cx,cy); });
   // lamps
   ctx.font='24px system-ui';
-  for(var lx=120;lx<E.WORLD.w;lx+=240){ ctx.fillText('🏮',lx-cx,E.WORLD.streetY-78-cy); }
+  for(var lx=120;lx<E.WORLD.w;lx+=240){ if(window.MidnightArt) MidnightArt.lamp(ctx,lx-cx,E.WORLD.streetY-34-cy,0.95,performance.now());
+    else ctx.fillText('🏮',lx-cx,E.WORLD.streetY-78-cy); }
   // trucks
   S.trucks.forEach(function(t){ var tx=t.x-cx,ty=t.y-cy;
     ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(tx,ty+34,64,10,0,0,7); ctx.fill();
@@ -416,6 +422,7 @@ function updateHUD(){
   btn.innerHTML='✋<span>'+(ctxAct?ctxAct.label:'ACT')+'</span>';
   btn.style.opacity=ctxAct?1:0.55;
 }
+var autoKey=null,autoT=0,autoArm=false;
 function loop(t){
   requestAnimationFrame(loop);
   if(!running||paused) return;
@@ -424,6 +431,16 @@ function loop(t){
   if(keys.ArrowLeft||keys.a)input.x-=1; if(keys.ArrowRight||keys.d)input.x+=1;
   if(keys.ArrowUp||keys.w)input.y-=1; if(keys.ArrowDown||keys.s)input.y+=1;
   E.step(S,dt,input);
+  /* polish1 proximity auto: stock/collect repeat, warehouse panel once per entry; buy/build/toggle never auto */
+  autoT-=dt;
+  if(Math.abs(input.x)+Math.abs(input.y)>0.1) autoArm=true;
+  var ac=autoArm?nearestContext():null;
+  if(!ac||!ac.auto) autoKey=null;
+  else if(ac.auto!==autoKey||autoT<=0){
+    if(ac.auto==='warehouse'){ if(ac.auto!==autoKey&&!panel) ac.fn(); }
+    else if(autoT<=0) ac.fn();
+    autoKey=ac.auto; autoT=1.6;
+  }
   handleEvents(); draw(); updateHUD();
   saveT+=dt; if(saveT>5){ saveT=0; save(); }
 }
@@ -477,4 +494,6 @@ $('btnReset').onclick=function(){ if(confirm('Reset the whole district?')){
   S=E.createState({now:Date.now()}); save(); toast('Fresh district'); } };
 requestAnimationFrame(loop);
 window.__moneyTycoon={get state(){return S;},engine:E,start:start};
+
+window.__saveNow=function(){try{save()}catch(e){}};/*save-guard*/
 })();

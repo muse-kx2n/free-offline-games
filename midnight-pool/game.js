@@ -1022,6 +1022,9 @@
     roundRect(ctx, OX - 7, OY - 7, E.W + 14, E.H + 14, 17); ctx.fill();
     // felt
     ctx.drawImage(feltCanvas(venue), OX, OY, E.W, E.H);
+    if (window.MidnightArt) { MidnightArt.texture(ctx, 'felt', OX, OY, E.W, E.H, 0.30);
+      MidnightArt.texture(ctx, 'wood', 4, 14, 412, 42, 0.30);
+      MidnightArt.texture(ctx, 'wood', 4, 744, 412, 42, 0.30); }
     // living lamp light: slow sway + faint flicker over the cloth
     var sway = Math.sin(performance.now() / 2600) * 7;
     [0.24, 0.5, 0.76].forEach(function (fy, li) {
@@ -1321,10 +1324,10 @@
      rules and economy above are unchanged — the club is where you meet them. */
   var clubCv = $('clubCv'), clubCtx = clubCv.getContext('2d');
   clubCv.width = 420 * 2; clubCv.height = 640 * 2; /* DPR cap 2, CSS scales to fit */
-  var CLUB_VIEW_W = 560;
+  var CLUB_VIEW_W = 380; /* polish1: phone zoom, avatar ~68px */
   var club = { active: false, raf: 0, lastT: 0, x: save.club.x, y: save.club.y,
     vx: 0, vy: 0, face: 1, walkPhase: 0, moving: false, keys: {}, joy: { x: 0, y: 0, id: null },
-    near: null, dialogOpen: false, camX: save.club.x, camY: save.club.y, saveT: 0, stepT: 0, clackT: 5,
+    near: null, dialogOpen: false, autoKey: null, autoArm: false, autoDwell: 0, camX: save.club.x, camY: save.club.y, saveT: 0, stepT: 0, clackT: 5,
     solidsCache: null, solidsKey: '' };
   var NPC_COLORS = ['#8a5a2a', '#2a6e8a', '#5e5e6e', '#8a2a4a', '#3a5e8a', '#22242e',
                     '#6e5a1e', '#7a2a6e', '#2a4a6e', '#c85a7a', '#3a3a5e', '#b8912a'];
@@ -1390,6 +1393,14 @@
     /* nearest interactable */
     club.near = club.dialogOpen ? null : Wd.nearestInteractable(save, D, club.x, club.y, E.canChallenge);
     var btn = $('interactBtn'), prompt = $('clubPrompt');
+    if (club.moving) club.autoArm = true;
+    if (!club.near) { club.autoKey = null; club.autoDwell = 0; }
+    else if (club.autoArm && !club.dialogOpen) {
+      /* dwell: stopping beside someone starts the talk; walking past does not */
+      var ak = club.near.kind + ':' + club.near.label;
+      club.autoDwell = club.moving ? 0 : club.autoDwell + dt;
+      if (ak !== club.autoKey && club.autoDwell > 0.45) { club.autoKey = ak; interactClub(); }
+    }
     if (club.near) {
       btn.classList.remove('hidden'); prompt.classList.remove('hidden');
       btn.textContent = club.near.kind === 'rival' ? '⚔️ Challenge' : '💬 ' + club.near.label.replace(/^\S+\s/, '').split(' · ')[0];
@@ -1496,6 +1507,7 @@
     g.setTransform(zoom, 0, 0, zoom, Wpx / 2 - camX * zoom, Hpx / 2 - camY * zoom);
     /* corridor floor */
     g.fillStyle = '#241610'; g.fillRect(-60, -60, Wd.WORLD_W + 120, Wd.WORLD_H + 120);
+    if (window.MidnightArt) MidnightArt.texture(g, 'wood', -60, -60, Wd.WORLD_W + 120, Wd.WORLD_H + 120, 0.40);
     g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 2;
     for (var px = 0; px < Wd.WORLD_W; px += 46) { g.beginPath(); g.moveTo(px, 0); g.lineTo(px, Wd.WORLD_H); g.stroke(); }
     g.fillStyle = 'rgba(94,42,34,.55)'; rr(g, 560, 110, 40, 890, 18); g.fill();
@@ -1833,4 +1845,6 @@
   /* ---------- boot ---------- */
   syncSettings(); renderCoins(); renderHome(); updatePower(); updateSpinDot();
   if (!resumeSavedMatch()) show('club'); /* worlds first, unless a rack was interrupted */
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

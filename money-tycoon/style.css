@@ -8,7 +8,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#10131f;colo
  display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .pill{background:rgba(16,19,31,.82);border:1px solid rgba(212,175,55,.55);border-radius:999px;
  padding:7px 12px;font-weight:800;font-size:14px;backdrop-filter:blur(4px)}
-.iconbtn{pointer-events:auto;margin-left:auto;background:rgba(16,19,31,.82);color:#f5ecd7;
+.iconbtn{pointer-events:auto;min-width:48px;min-height:48px;margin-left:auto;background:rgba(16,19,31,.82);color:#f5ecd7;
  border:1px solid rgba(212,175,55,.55);border-radius:999px;width:40px;height:40px;font-size:17px}
 .iconbtn+.iconbtn{margin-left:0}
 #mission{position:absolute;top:calc(env(safe-area-inset-top,0px) + 56px);left:8px;max-width:72vw;
@@ -21,11 +21,11 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#10131f;colo
  font-weight:900;font-size:17px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s}
 #minimap{position:absolute;right:8px;top:calc(env(safe-area-inset-top,0px) + 104px);
  border:1px solid rgba(212,175,55,.6);border-radius:10px;background:rgba(10,12,20,.8)}
-#joy{position:absolute;left:18px;bottom:96px;width:118px;height:118px;border-radius:50%;
+#joy{position:absolute;left:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);width:118px;height:118px;border-radius:50%;
  background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:auto;touch-action:none}
 #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;
  transform:translate(-50%,-50%);background:rgba(212,175,55,.85);border:2px solid #fff3}
-#btnAct{position:absolute;right:20px;bottom:104px;width:92px;height:92px;border-radius:50%;
+#btnAct{position:absolute;right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 104px);width:92px;height:92px;border-radius:50%;
  pointer-events:auto;border:3px solid #ffe9a8;background:radial-gradient(circle at 35% 30%,#ffd166,#b8860b);
  color:#241a02;font-size:30px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #btnAct span{font-size:12px;letter-spacing:.08em}
@@ -34,7 +34,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#10131f;colo
  background:rgba(13,15,26,.92);border-top:1px solid rgba(212,175,55,.5);
  padding:6px 4px calc(env(safe-area-inset-bottom,0px) + 6px)}
 #dock button{flex:1;background:none;border:none;color:#f5ecd7;font-size:21px;padding:4px 0;
- display:flex;flex-direction:column;align-items:center;gap:1px;min-height:52px}
+ display:flex;flex-direction:column;align-items:center;gap:1px;min-height:52pxmin-height:52px;}
 #dock button span{font-size:11px;font-weight:800}
 #menu,#pause{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
  background:radial-gradient(120% 90% at 50% 10%,#2a3358 0%,#10131f 62%);padding:16px;overflow:auto}

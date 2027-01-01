@@ -1,6 +1,6 @@
 'use strict';
-const E = require('../files/arcade/midnight-pool/engine.js');
-const D = require('../files/arcade/midnight-pool/data.js');
+const E = require('../midnight-pool/engine.js');
+const D = require('../midnight-pool/data.js');
 let pass = 0, fail = 0;
 function ok(cond, name) { if (cond) { pass++; } else { fail++; console.log('FAIL:', name); } }
 function eq(a, b, name) { ok(a === b, name + ` (got ${a}, want ${b})`); }
@@ -322,7 +322,7 @@ ok(finished >= 4, `AI vs AI racks finish (${finished}/6)`);
 
 
 /* ---------- WK-04 walkable club world ---------- */
-const Wd = require('../files/arcade/midnight-pool/world.js');
+const Wd = require('../midnight-pool/world.js');
 ok(Wd.ROOMS.length >= 3, 'club has at least 3 rooms');
 eq(new Set(Wd.ROOMS.map(r => r.id)).size, Wd.ROOMS.length, 'room ids distinct');
 ok(Wd.ROOMS.some(r => r.id === 'velvet') && Wd.ROOMS.some(r => r.id === 'annex') && Wd.ROOMS.some(r => r.id === 'hall'),
@@ -424,7 +424,7 @@ ok(Wd.ROOMS.some(r => r.id === 'velvet') && Wd.ROOMS.some(r => r.id === 'annex')
 /* ---------- DOM smoke: boot into club, walk, talk to Joe ---------- */
 {
   const fs = require('fs'), vm = require('vm'), path = require('path');
-  const dir = path.join(__dirname, '..', 'files', 'arcade', 'midnight-pool');
+  const dir = path.join(__dirname, '..', 'midnight-pool');
   const grad = { addColorStop() {} };
   const ctxStub = new Proxy({}, { get: (t, k) => {
     if (k === 'measureText') return () => ({ width: 60 });
@@ -488,8 +488,10 @@ ok(Wd.ROOMS.some(r => r.id === 'velvet') && Wd.ROOMS.some(r => r.id === 'annex')
     (docHandlers.keyup || []).forEach(fn => fn({ key, preventDefault() {} }));
   };
   hold('s', 22); hold('d', 88); hold('w', 88); hold('a', 12);
-  (docHandlers.keydown || []).forEach(fn => fn({ key: 'e', preventDefault() {} }));
-  ok(els['clubCard'].innerHTML.includes('Dusty Dan'), 'DOM smoke: walked to Dusty Dan, challenge dialog opens');
+  // polish1: proximity auto-talk opens the dialog on arrival (no E needed)
+  if (els['clubDialog']._cls.has('hidden'))
+    (docHandlers.keydown || []).forEach(fn => fn({ key: 'e', preventDefault() {} }));
+  ok(els['clubCard'].innerHTML.includes('Dusty Dan'), 'DOM smoke: walked to Dusty Dan, challenge dialog opens (auto-talk)');
   els['clubCard']._buttons[0]._handlers.click[0]();
   ok(els['scr-game']._cls.has('active'), 'DOM smoke: challenge starts the match');
   eq(JSON.parse(store['midnight-pool-masters-v1']).coins, 1234 - 40, 'DOM smoke: league stake deducted once');

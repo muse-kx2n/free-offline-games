@@ -20,11 +20,11 @@ padding:7px 14px;border-radius:99px;font-weight:800;font-size:14px;white-space:n
 #toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(5,8,20,.88);
 color:#ffd98a;padding:9px 16px;border-radius:14px;font-weight:800;max-width:92%;text-align:center;pointer-events:none}
 .hidden{display:none!important}
-#joy{position:absolute;left:16px;bottom:16px;width:104px;height:104px;border-radius:50%;
+#joy{position:absolute;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:104px;height:104px;border-radius:50%;
 background:rgba(5,8,20,.35);border:2px solid rgba(255,255,255,.35);touch-action:none}
 #joy-knob{position:absolute;left:32px;top:32px;width:40px;height:40px;border-radius:50%;
 background:radial-gradient(circle at 35% 30%,#fff2cf,#f0b84e);box-shadow:0 4px 14px rgba(0,0,0,.45)}
-#btn-interact{position:absolute;right:16px;bottom:24px;min-width:92px;min-height:64px;border:none;border-radius:20px;
+#btn-interact{position:absolute;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);min-width:92px;min-height:64px;border:none;border-radius:20px;
 font-size:18px;font-weight:900;color:#1a1405;background:linear-gradient(180deg,#ffd98a,#f0b84e);
 box-shadow:0 8px 22px rgba(240,184,78,.35);cursor:pointer}
 #btn-interact:active{transform:scale(.97)}
@@ -45,4 +45,4 @@ color:#1a1405;background:linear-gradient(180deg,#ffd98a,#f0b84e)}
 .btn:disabled{opacity:.38;cursor:default}
 .close{width:100%;margin-top:14px}
 .hearts{color:#ff8fab;letter-spacing:1px}
-@media(max-width:560px){#actions{grid-template-columns:repeat(4,1fr)}canvas{height:58svh}#title{font-size:18px}}
+@media(max-width:560px){#actions{grid-template-columns:repeat(4,1fr)}canvas{height:66svh}#title{font-size:18px}}

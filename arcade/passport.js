@@ -14,6 +14,8 @@
 (function (global) {
   "use strict";
   var KEY = "midnight-passport-v1";
+  var CORRUPT_KEY = KEY + "-corrupt-backup"; // unparseable profile preserved here, never silently destroyed
+  var saveOk = true;
   var GAMES = ["rocket-jubilee","pocket-pool","streetball","clayline","harbor-run","apex-drift","bankshot","penalty-panic","ten-pin-rush","big-air-bmx","forklift-frenzy","deep-sea-salvage","timber-3d",
     "apex-drift-afterlight", /* Apex Drift: Afterlight Rally */
     "midnight-chess",        /* Midnight Chess Academy */
@@ -34,6 +36,14 @@
     "starfall-runner",       /* Starfall Runner */
     "midnight-diner",        /* Midnight Diner */
     "castlefall-siege"];     /* Castlefall Siege */       /* Midnight Diner */      /* Starfall Runner */  /* Deadfall Homestead */       /* Midnight Cards */    /* Emberhold Defense */
+  /* Admission rule (hub32 truthful): Daily / Surprise pools = VERIFIED games only
+     (Flagship/Premium + complete in arcade/games.json). Lab/beta games — Clayline
+     included — are NOT admitted until promoted to Premium/Flagship and verified;
+     promotion in the manifest is what admits them. GAMES stays all 32 for medals. */
+  var VERIFIED = ["timber-empire","motherlode-mine","nightline-express","midnight-pool","money-tycoon","midnight-chess","midnight-fishing","lanternwatch","apex-drift-afterlight","midnight-ludo","midnight-cards","moonlight-acres","emberhold-defense"];
+  var DAILY_POOL = VERIFIED.slice();
+  var SURPRISE_POOL = VERIFIED.slice();
+  var LAB = GAMES.filter(function (g) { return VERIFIED.indexOf(g) < 0; });
   var RANKS = [[0,"Rookie"],[200,"Night Player"],[500,"Arcade Regular"],[1000,"Midnight Pro"],[2000,"Neon Legend"],[4000,"Night Champion"]];
   var MEDAL_XP = { bronze: 50, silver: 100, gold: 200 };
   var MEDAL_TOKENS = { bronze: 5, silver: 10, gold: 20 };
@@ -58,20 +68,62 @@
              achievements: {}, cosmetics: [], daily: { date: "", done: false },
              lastGame: "", created: Date.now() };
   }
+  function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+  function num(x, max) { return (typeof x === "number" && isFinite(x) && x > 0) ? Math.min(x, max) : 0; }
+  /* Coerce any stored/imported value into a valid profile. Unknown games,
+     invalid medals, wrong-typed fields are dropped instead of bricking
+     submitResult (a string `medals` used to throw on every game finish). */
+  function sanitize(p) {
+    var b = blank();
+    if (!isObj(p)) return b;
+    b.xp = num(p.xp, 100000000); b.tokens = num(p.tokens, 100000000);
+    if (isObj(p.medals)) GAMES.forEach(function (g) { if (MEDAL_RANK[p.medals[g]]) b.medals[g] = p.medals[g]; });
+    if (isObj(p.best)) GAMES.forEach(function (g) {
+      var s = p.best[g];
+      if (typeof s === "number" && isFinite(s)) b.best[g] = Math.max(-1e12, Math.min(1e12, s));
+    });
+    if (isObj(p.completed)) GAMES.forEach(function (g) { if (p.completed[g]) b.completed[g] = true; });
+    if (isObj(p.plays)) GAMES.forEach(function (g) { var n = num(p.plays[g], 1000000); if (n) b.plays[g] = Math.floor(n); });
+    if (isObj(p.achievements)) ACHIEVEMENTS.forEach(function (a) {
+      var ts = p.achievements[a.id];
+      if (typeof ts === "number" && isFinite(ts) && ts > 0) b.achievements[a.id] = ts;
+    });
+    if (Array.isArray(p.cosmetics)) COSMETICS.forEach(function (c) {
+      if (p.cosmetics.indexOf(c.id) >= 0) b.cosmetics.push(c.id);
+    });
+    if (isObj(p.daily) && /^\d{4}-\d{2}-\d{2}$/.test(p.daily.date || ""))
+      b.daily = { date: p.daily.date, done: !!p.daily.done };
+    if (GAMES.indexOf(p.lastGame) >= 0) b.lastGame = p.lastGame;
+    if (typeof p.created === "number" && isFinite(p.created) && p.created > 0) b.created = p.created;
+    return b;
+  }
   function load() {
-    try {
-      var raw = global.localStorage && global.localStorage.getItem(KEY);
-      if (!raw) return blank();
-      var p = JSON.parse(raw), b = blank();
-      for (var k in b) if (p[k] === undefined) p[k] = b[k];
-      return p;
-    } catch (e) { return blank(); }
+    var raw = null;
+    try { raw = global.localStorage && global.localStorage.getItem(KEY); } catch (e) {}
+    if (!raw) return blank();
+    try { return sanitize(JSON.parse(raw)); }
+    catch (e) {
+      // Preserve the unreadable bytes before anything overwrites them.
+      try {
+        if (global.localStorage && global.localStorage.getItem(CORRUPT_KEY) !== raw)
+          global.localStorage.setItem(CORRUPT_KEY, raw);
+      } catch (e2) {}
+      return blank();
+    }
   }
   function save(p) {
-    try { if (global.localStorage) global.localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {}
-    return p;
+    var clean = sanitize(p), json = JSON.stringify(clean);
+    saveOk = false;
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(KEY, json);
+        saveOk = global.localStorage.getItem(KEY) === json; // read-back verify
+      }
+    } catch (e) { saveOk = false; }
+    return clean;
   }
   function rankFor(xp) {
+    xp = num(xp, 100000000);
     var cur = RANKS[0], next = null;
     for (var i = 0; i < RANKS.length; i++) {
       if (xp >= RANKS[i][0]) cur = RANKS[i];
@@ -96,47 +148,48 @@
   }
   function submitResult(result) {
     if (!result || GAMES.indexOf(result.game) < 0) return null;
-    if (typeof result.medal === "number") result.medal = [null,"bronze","silver","gold"][result.medal] || undefined;
-    if (result.completed === undefined) result.completed = !!(result.finished || result.won);
+    var medal = result.medal; // never mutate the caller's object
+    if (typeof medal === "number") medal = [null,"bronze","silver","gold"][medal] || undefined;
+    var completed = result.completed === undefined ? !!(result.finished || result.won) : !!result.completed;
     var p = load(), xp = 0, tokens = 0;
     p.plays[result.game] = (p.plays[result.game] || 0) + 1;
     p.lastGame = result.game;
-    if (result.completed && !p.completed[result.game]) {
+    if (completed && !p.completed[result.game]) {
       p.completed[result.game] = true; xp += 100; tokens += 10; // first completion only
     }
-    if (result.medal && MEDAL_RANK[result.medal]) {
+    if (medal && MEDAL_RANK[medal]) {
       var old = p.medals[result.game] || "none";
-      if (MEDAL_RANK[result.medal] > MEDAL_RANK[old]) { // upgrade delta only, no farming
-        xp += MEDAL_XP[result.medal] - (MEDAL_XP[old] || 0);
-        tokens += MEDAL_TOKENS[result.medal] - (MEDAL_TOKENS[old] || 0);
-        p.medals[result.game] = result.medal;
+      if (MEDAL_RANK[medal] > MEDAL_RANK[old]) { // upgrade delta only, no farming
+        xp += MEDAL_XP[medal] - (MEDAL_XP[old] || 0);
+        tokens += MEDAL_TOKENS[medal] - (MEDAL_TOKENS[old] || 0);
+        p.medals[result.game] = medal;
       }
     }
-    if (typeof result.score === "number" && result.score > (p.best[result.game] || 0)) {
-      if (p.best[result.game] !== undefined) xp += 10; // new personal best, flat
-      p.best[result.game] = result.score;
+    if (typeof result.score === "number" && isFinite(result.score)) {
+      if (p.best[result.game] === undefined) p.best[result.game] = result.score; // first score, even 0/negative
+      else if (result.score > p.best[result.game]) { xp += 10; p.best[result.game] = result.score; } // new personal best, flat
     }
     var today = new Date().toISOString().slice(0, 10);
-    if (result.daily && result.completed && !(p.daily.date === today && p.daily.done)) {
+    if (result.daily && completed && !(p.daily.date === today && p.daily.done)) {
       p.daily = { date: today, done: true }; xp += 150; tokens += 15;
     }
     p.xp += xp; p.tokens += tokens;
     var newly = checkAchievements(p, new Date().getHours());
-    save(p);
+    p = save(p); // sanitized copy actually persisted; check lastSaveOk() for write failure
     return { xpAwarded: xp, tokensAwarded: tokens, newAchievements: newly, profile: p };
   }
   function dailyChallenge(date) {
     var d = (date || new Date()).toISOString().slice(0, 10);
     var h = 0; for (var i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) >>> 0;
-    var game = GAMES[h % GAMES.length];
-    var variation = VARIATIONS[Math.floor(h / GAMES.length) % VARIATIONS.length];
+    var game = DAILY_POOL[h % DAILY_POOL.length];
+    var variation = VARIATIONS[Math.floor(h / DAILY_POOL.length) % VARIATIONS.length];
     var route = "../" + game + "/";
     return { date: d, game: game, variation: variation,
              url: route + "?seed=" + d.replace(/-/g, "") + "&challenge=daily" };
   }
   function surprise(challenge) {
     var p = load();
-    var pool = GAMES.filter(function (g) { return g !== p.lastGame; });
+    var pool = SURPRISE_POOL.filter(function (g) { return g !== p.lastGame; });
     var game = pool[Math.floor(Math.random() * pool.length)];
     var route = "../" + game + "/";
     if (challenge) {
@@ -154,17 +207,19 @@
   }
 
   global.ArcadePassport = {
-    GAMES: GAMES, RANKS: RANKS, ACHIEVEMENTS: ACHIEVEMENTS, COSMETICS: COSMETICS,
+    GAMES: GAMES, VERIFIED: VERIFIED, DAILY_POOL: DAILY_POOL, SURPRISE_POOL: SURPRISE_POOL, LAB: LAB, RANKS: RANKS, ACHIEVEMENTS: ACHIEVEMENTS, COSMETICS: COSMETICS,
     load: load, save: save, blank: blank, rankFor: rankFor,
     submitResult: submitResult, dailyChallenge: dailyChallenge,
     surprise: surprise, buyCosmetic: buyCosmetic,
     exportProfile: function () { return JSON.stringify(load(), null, 2); },
     importProfile: function (json) {
       var p = JSON.parse(json);
-      if (!p || p.v !== 1 || typeof p.xp !== "number") throw new Error("Invalid passport file");
-      var b = blank(); for (var k in b) if (p[k] === undefined) p[k] = b[k];
-      return save(p);
-    }
+      if (!isObj(p) || p.v !== 1 || typeof p.xp !== "number" || !isFinite(p.xp) || p.xp < 0)
+        throw new Error("Invalid passport file");
+      return save(p); // save() sanitizes every other field
+    },
+    sanitize: sanitize,
+    lastSaveOk: function () { return saveOk; }
   };
   if (typeof module !== "undefined" && module.exports) module.exports = global.ArcadePassport;
 })(typeof window !== "undefined" ? window : globalThis);

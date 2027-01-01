@@ -221,6 +221,9 @@
       '<span>🏛️ <b>' + item('venue', save.venue).name + '</b></span>' +
       '<span>📈 Won <b>' + st.won + '/' + st.played + '</b></span>' +
       (next ? '<span>⚔️ Next: <b>' + next.emoji + ' ' + next.name + '</b></span>' : '<span>👑 <b>League conquered!</b></span>');
+    var savedRack = null;
+    try { savedRack = JSON.parse(localStorage.getItem('midnight-pool-match-v1') || 'null'); } catch (e) {}
+    $('resumeRack').classList.toggle('hidden', !(savedRack && savedRack.cfg && savedRack.state));
   }
 
   /* ---------- league ---------- */
@@ -334,7 +337,7 @@
   cv.width = 420 * SCALE; cv.height = 800 * SCALE;
   var M = null; // match context
   var aim = -Math.PI / 2, power = 0.45, spin = { x: 0, y: 0 };
-  var sim = null, animating = false, aiTimer = null, particles = [], floaters = [];
+  var sim = null, animating = false, aiTimer = null, chalkTimer = null, particles = [], floaters = [];
   var cuePull = 0, lastT = 0, feltCache = {}, matchToken = 0;
   /* cinematic layer */
   var cam = { x: 210, y: 400, z: 1, shake: 0, slow: 0, focusX: 210, focusY: 400, focusZ: 1, focusT: 0 };
@@ -363,6 +366,8 @@
     aim = -Math.PI / 2; power = cfg.mode === 'practice' ? 0.4 : 0.85; spin = { x: 0, y: 0 }; updateSpinDot(); updatePower();
     $('gameMenu').classList.add('hidden');
     show('game'); renderScore(); setMsg(cfg.intro || 'Break! Drag to aim, pull power down & release.');
+    $('msgBar').classList.remove('foul');
+    persistMatch(); /* saved from rack-up: force-close before shot 1 keeps stake + rack */
     feltCache = {};
     maybeAiTurn(900);
     return true;
@@ -376,15 +381,17 @@
       localStorage.setItem(MATCH_KEY, JSON.stringify({
         cfg: { kind: M.kind, mode: M.mode, names: M.names, human: M.human, ai: M.ai,
           stake: M.stake || 0, rivalIdx: M.rivalIdx, venueId: M.venue && M.venue.id, fromClub: !!M.fromClub },
-        state: E.serializeMatch(M.state)
+        state: E.serializeMatch(M.state),
+        aim: aim, power: power, spin: { x: spin.x, y: spin.y }, paused: !!M.paused
       }));
     } catch (e) {}
   }
   function clearMatchSave() { try { localStorage.removeItem(MATCH_KEY); } catch (e) {} }
-  function resumeSavedMatch() {
+  function resumeSavedMatch(force) {
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(MATCH_KEY) || 'null'); } catch (e) {}
     if (!raw || !raw.cfg || !raw.state) return false;
+    if (raw.paused && !force) return false; /* quit-to-menu: home offers Resume instead of trapping boot */
     var state = E.restoreMatch(raw.state);
     if (!state || state.winner != null) { clearMatchSave(); return false; }
     var cfg = raw.cfg;
@@ -394,8 +401,11 @@
       venue: item('venue', cfg.venueId || save.venue) };
     M.token = ++matchToken; M.state = state; M.over = false; M.visitStart = true;
     sim = null; animating = false; particles = []; floaters = []; strikeAnim = null; drops = [];
-    aim = -Math.PI / 2; power = 0.45; spin = { x: 0, y: 0 }; updateSpinDot(); updatePower();
-    $('gameMenu').classList.add('hidden');
+    aim = typeof raw.aim === 'number' ? raw.aim : -Math.PI / 2;
+    power = typeof raw.power === 'number' ? E.clamp(raw.power, 0.03, 1) : 0.45;
+    spin = raw.spin && typeof raw.spin.x === 'number' ? { x: raw.spin.x, y: raw.spin.y || 0 } : { x: 0, y: 0 };
+    updateSpinDot(); updatePower();
+    $('gameMenu').classList.add('hidden'); $('msgBar').classList.remove('foul');
     show('game'); renderScore();
     setMsg('↩️ Rack restored — ' + (state.message || 'your shot.'));
     feltCache = {};
@@ -411,6 +421,16 @@
       intro: v.name + ' · ' + r.name + ': “' + r.quote + '” Stake 🪙' + r.stake
     });
   }
+  function startQuickBreak() {
+    startMatch({
+      kind: 'quick', mode: '8ball', stake: 0,
+      venue: item('venue', save.venue), names: ['You', '🌱 Rookie Rob'], human: [true, false],
+      ai: { skill: .38, pos: .25, safety: .08, name: '🌱 Rookie Rob' },
+      intro: '🎱 Your break! Drag to aim · pull POWER ↓ & release, or tap SHOOT.'
+    });
+  }
+  $('quickBreak').addEventListener('click', function () { SFX.ui(); startQuickBreak(); });
+  $('resumeRack').addEventListener('click', function () { SFX.ui(); if (!resumeSavedMatch(true)) { renderHome(); toast('No saved rack'); } });
   $('startQuick').addEventListener('click', function () {
     var diffs = [{ skill: .38, pos: .25, safety: .08, name: '🌱 Rookie Rob' },
                  { skill: .6, pos: .5, safety: .3, name: '🎱 Club Carla' },
@@ -517,7 +537,7 @@
     if (st.mode === '9ball') nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
     else if (st.open) nums = player === st.turn ? [] : [];
     else nums = st.groups[player] === 'solids' ? [1, 2, 3, 4, 5, 6, 7, 8] : [9, 10, 11, 12, 13, 14, 15, 8];
-    if (st.mode === '8ball' && st.open) return '<div class="pg">Open table</div>';
+    if (st.mode === '8ball' && st.open) return ''; /* group line already says Open table */
     return '<div class="balls">' + nums.map(function (n) {
       var down = !st.balls.some(function (b) { return b.n === n && b.active; });
       return '<span class="mini' + (down ? ' down' : '') + '" style="--c:' + D.BALL_COLORS[n] + '">' + n + '</span>';
@@ -546,7 +566,7 @@
     if (!M || animating || M.over) return;
     var st = M.state, cue = E.cueBall(st.balls);
     if (!cue.active) E.respotCue(st);
-    animating = true; shotPower = pwr;
+    animating = true; shotPower = pwr; $('msgBar').classList.remove('foul');
     // cue draws back, then thrusts; physics starts at the contact frame (see loop)
     strikeAnim = { angle: angle, pwr: pwr, spn: spn, byAi: byAi, t: 0, contacted: false, cueX: cue.x, cueY: cue.y, token: M.token };
     renderScore();
@@ -594,6 +614,7 @@
     });
     if (res.foul) { SFX.foul(); floater(E.W / 2, 240, '🚨 FOUL', '#ff8a7a'); }
     setMsg(res.message + (res.ballInHand && M.human[st.turn] ? ' Drag the cue ball to place it.' : ''));
+    $('msgBar').classList.toggle('foul', !!res.foul);
     persist();
 
     // trick-shot goal
@@ -702,9 +723,12 @@
   /* ---------- AI turns ---------- */
   function maybeAiTurn(delay) {
     if (!M || M.over || M.human[M.state.turn]) return;
-    clearTimeout(aiTimer);
-    setMsg(M.names[1] + ' is chalking up…');
+    clearTimeout(aiTimer); clearTimeout(chalkTimer);
     var token = M.token;
+    chalkTimer = setTimeout(function () {
+      if (M && !M.over && !animating && M.token === token && !M.human[M.state.turn])
+        setMsg(M.names[1] + ' is chalking up…');
+    }, 900); /* shot result stays readable first */
     aiTimer = setTimeout(function () {
       if (!M || M.over || animating || M.token !== token) return;
       var st = M.state;
@@ -1135,7 +1159,7 @@
   }
   function loop(t) {
     requestAnimationFrame(loop);
-    var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
+    var dt = Math.min(0.1, (t - lastT) / 1000 || 0.016); lastT = t; /* low-fps phones: sim stays real-time */
     var timeScale = cam.slow > 0 ? 0.32 : 1; // slow-mo on the pot
     if (strikeAnim && M && M.token === strikeAnim.token) {
       strikeAnim.t += dt;
@@ -1229,7 +1253,7 @@
       if (E.dist(p.x, p.y, cue.x, cue.y) > 46) aim = Math.atan2(p.y - cue.y, p.x - cue.x);
     }
     if (drag.type === 'place' && M && M.state.ballInHand) setMsg('Ball in hand: drag the cue ball to place it, drag elsewhere to aim.');
-    drag = null;
+    drag = null; persistMatch();
   });
   function placeCue(p) {
     var cue = E.cueBall(M.state.balls);
@@ -1269,10 +1293,10 @@
   }
   $('spinPad').addEventListener('pointerdown', function (e) { spinDrag = true; this.setPointerCapture(e.pointerId); spinFromEvent(e); });
   $('spinPad').addEventListener('pointermove', function (e) { if (spinDrag) spinFromEvent(e); });
-  $('spinPad').addEventListener('pointerup', function () { spinDrag = false; });
+  $('spinPad').addEventListener('pointerup', function () { spinDrag = false; persistMatch(); });
 
   // power pull-back
-  function updatePower() { $('powerFill').style.height = Math.round(power * 100) + '%'; }
+  function updatePower() { $('powerFill').style.height = Math.round(power * 100) + '%'; $('powerPct').textContent = Math.round(power * 100) + '%'; }
   var powerDrag = null;
   $('powerWrap').addEventListener('pointerdown', function (e) {
     if (!humanTurn()) return;
@@ -1291,6 +1315,7 @@
     if (!powerDrag) return;
     var pulled = powerDrag.pulled; powerDrag = null; cuePull = 0;
     if (pulled > 26 && humanTurn()) { confirmPlacement(); shoot(aim, power, spin, false); }
+    else persistMatch();
   });
   $('shootBtn').addEventListener('click', function () {
     if (!humanTurn()) return;
@@ -1313,11 +1338,17 @@
     M.state.winner = 1;
     matchOver(1, { message: '🏳️ You forfeited the rack.' });
   });
-  $('quitBtn').addEventListener('click', function () {
-    $('gameMenu').classList.add('hidden'); clearTimeout(aiTimer); matchToken++; if (M) M.token = matchToken; sim = null; animating = false; clearMatchSave();
-    if (M && !M.over && M.stake) toast('Stake stays on the table — rack abandoned');
-    show(M && M.fromClub ? 'club' : 'home');
-  });
+  function leaveTable(dest) {
+    $('gameMenu').classList.add('hidden'); clearTimeout(aiTimer); matchToken++; if (M) M.token = matchToken;
+    sim = null; animating = false;
+    if (M && !M.over && M.kind !== 'practice' && M.kind !== 'trick') {
+      M.paused = true; persistMatch();
+      toast(M.stake ? '↩️ Rack saved — stake stays on the table' : '↩️ Rack saved — Resume on Home');
+    }
+    show(dest);
+  }
+  $('quitBtn').addEventListener('click', function () { leaveTable('home'); });
+  $('clubBtn').addEventListener('click', function () { leaveTable('club'); });
 
   /* ================= WALKABLE CLUB WORLD (pool-club-1) =================
      Avatar walks the rooms; rivals stand at their tables. The match engine,
@@ -1844,7 +1875,7 @@
 
   /* ---------- boot ---------- */
   syncSettings(); renderCoins(); renderHome(); updatePower(); updateSpinDot();
-  if (!resumeSavedMatch()) show('club'); /* worlds first, unless a rack was interrupted */
+  if (!resumeSavedMatch()) startQuickBreak(); /* first30s gate: boot lands on a legal 8-ball table, you break */
 
 window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

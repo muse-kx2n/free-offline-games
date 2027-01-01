@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Free Offline Games — Midnight Arcade</title>
-<meta name="description" content="Free Offline Games: the Midnight Arcade collection. Flagship world games, premium titles and a Lab of experiments. No sign-up, play free in your browser, works offline.">
+<meta name="description" content="Free Offline Games: 13 complete games (6 Flagship + 7 Premium) plus 19 Lab beta experiments. No sign-up, no ads, works offline.">
 <script src="boot.js?v=qa1"></script><script src="save-guard.js?v=sg1"></script>
 <style>
 *{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
@@ -16,7 +16,7 @@ h1{font-size:clamp(32px,8vw,52px);letter-spacing:.4px;text-shadow:0 0 28px rgba(
 .wrap{max-width:1280px;margin:auto;padding:0 14px}
 .banner{margin:14px 0;padding:13px 16px;border-radius:16px;text-align:center;font-weight:800;background:linear-gradient(90deg,rgba(240,184,78,.22),rgba(120,200,180,.18));border:1px solid rgba(255,210,130,.5)}
 .rail{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
-.rail .card{flex:0 0 68%;scroll-snap-align:start}
+.rail .card{flex:0 0 68%;scroll-snap-align:start}.rail{align-items:flex-start}.rail .card.wide img{aspect-ratio:1.35}
 @media(min-width:700px){.rail .card{flex-basis:31%}}
 @media(min-width:1100px){.rail .card{flex-basis:23%}}
 .card{position:relative}
@@ -77,7 +77,7 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <body id="top">
 <header>
 <h1>🎮 Free Offline Games</h1>
-<p class="sub">🌙 The Midnight Arcade — flagship world games first, experiments in the Lab. Free, no sign-up, works offline. Designed by Muse + ChatGPT + Grok, built for G.</p>
+<p class="sub" id="countSub">🌙 The Midnight Arcade — 13 complete games first (6 Flagship + 7 Premium). 19 Lab betas are experiments below, not finished games. Free, no sign-up, works offline.</p>
 </header>
 <div class="wrap">
 <div class="banner">🚫 No ads &nbsp;·&nbsp; 🔓 No account &nbsp;·&nbsp; 💸 Free forever &nbsp;·&nbsp; 📴 Works offline &nbsp;·&nbsp; 💾 Progress saves on your device</div>
@@ -85,14 +85,11 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <section id="favSec" hidden><h2>❤️ Your Favourites</h2><div class="rail" id="favGrid"></div></section>
 <div class="hero" id="hero" role="button" tabindex="0" aria-label="Featured game"></div>
 <div class="row">
-<button class="btn" id="surpriseBtn">🎲 Surprise me</button>
+<button class="btn" id="surpriseBtn" style="line-height:1.25;padding:10px 6px">🎲 Surprise me · complete only</button>
 <a class="btn alt" href="midnight-arcade.apk" download>📱 Android app</a>
 </div>
-<section id="dailySec"><h2>📅 Daily Challenge</h2><div class="panel" id="dailyBody"></div></section>
-<section><h2>🏗️ Build &amp; Grow</h2><p class="hint">Worlds that grow with you.</p><div class="rail" id="rail-build"></div></section>
-<section><h2>⚡ Quick Thrills</h2><p class="hint">In and out in minutes.</p><div class="rail" id="rail-thrill"></div></section>
-<section><h2>🧠 Brain &amp; Board</h2><p class="hint">Think, plan, outsmart.</p><div class="rail" id="rail-brain"></div></section>
-<section><h2>🌙 Cosy &amp; Story</h2><p class="hint">Slow down, settle in.</p><div class="rail" id="rail-cosy"></div></section>
+<section id="dailySec"><h2>📅 Daily Challenge</h2><p class="hint">Complete Flagship/Premium games only — no Lab betas.</p><div class="panel" id="dailyBody"></div></section>
+<section id="faceSec"><h2>⭐ Start Here — The Face</h2><p class="hint">Eight complete games. Everything else is in Discover; Lab betas live under their own tab.</p><div class="rail" id="rail-face"></div></section>
 <section id="discover">
 <h2>🔎 Discover</h2><p class="hint" id="countHint"></p>
 <input type="search" id="search" placeholder="Search games…" aria-label="Search games">
@@ -113,7 +110,7 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <div class="row"><button class="btn alt" id="exportBtn">Export</button><button class="btn alt" id="importBtn">Import</button></div>
 <p class="muted" id="backupMsg"></p></div></section>
 </div>
-<footer>Free Offline Games · the Midnight Arcade collection<br>Flagship &amp; Premium games are complete. Lab games are beta experiments — tell us which deserve promotion.</footer>
+<footer>Free Offline Games · the Midnight Arcade collection<br>13 complete (6 Flagship + 7 Premium) · 19 Lab beta experiments · 32 total.<br>Daily, Surprise and Featured use complete games only. Lab games are unfinished — tell us which deserve promotion.</footer>
 <nav>
 <a href="#top"><span>🏠</span>Home</a><a href="#discover"><span>🔎</span>Discover</a>
 <a href="#continueSec"><span>🎮</span>My Games</a><a href="#passportSec"><span>🛂</span>Passport</a>
@@ -122,8 +119,55 @@ footer{text-align:center;color:#8f8aa5;font-size:13px;margin:34px 14px 0;line-he
 <script src="passport.js?v=qa1"></script>
 <script>
 var MANIFEST={
- "version": "hub3",
+ "version": "hub32-truthful",
  "count": 32,
+ "counts": {
+  "total": 32,
+  "complete": 13,
+  "flagship": 6,
+  "premium": 7,
+  "labBeta": 19
+ },
+ "dailyPool": [
+  "timber-empire",
+  "motherlode-mine",
+  "nightline-express",
+  "midnight-pool",
+  "money-tycoon",
+  "midnight-chess",
+  "midnight-fishing",
+  "lanternwatch",
+  "apex-drift-afterlight",
+  "midnight-ludo",
+  "midnight-cards",
+  "moonlight-acres",
+  "emberhold-defense"
+ ],
+ "surprisePool": [
+  "timber-empire",
+  "motherlode-mine",
+  "nightline-express",
+  "midnight-pool",
+  "money-tycoon",
+  "midnight-chess",
+  "midnight-fishing",
+  "lanternwatch",
+  "apex-drift-afterlight",
+  "midnight-ludo",
+  "midnight-cards",
+  "moonlight-acres",
+  "emberhold-defense"
+ ],
+ "featuredFace": [
+  "midnight-pool",
+  "timber-empire",
+  "motherlode-mine",
+  "midnight-chess",
+  "midnight-fishing",
+  "nightline-express",
+  "moonlight-acres",
+  "emberhold-defense"
+ ],
  "games": [
   {
    "slug": "timber-empire",
@@ -146,7 +190,8 @@ var MANIFEST={
     "world sim",
     "flagship",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "motherlode-mine",
@@ -169,7 +214,8 @@ var MANIFEST={
     "world sim",
     "flagship",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "nightline-express",
@@ -191,7 +237,8 @@ var MANIFEST={
    "tags": [
     "simulation",
     "flagship"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-pool",
@@ -214,7 +261,8 @@ var MANIFEST={
     "sport",
     "flagship",
     "quick"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "money-tycoon",
@@ -237,7 +285,8 @@ var MANIFEST={
     "world sim",
     "flagship",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-chess",
@@ -259,7 +308,8 @@ var MANIFEST={
    "tags": [
     "board",
     "flagship"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-fishing",
@@ -283,7 +333,8 @@ var MANIFEST={
     "premium",
     "cosy",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "lanternwatch",
@@ -306,7 +357,8 @@ var MANIFEST={
     "simulation",
     "premium",
     "cosy"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "apex-drift-afterlight",
@@ -329,7 +381,8 @@ var MANIFEST={
     "racing",
     "premium",
     "quick"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-ludo",
@@ -351,7 +404,8 @@ var MANIFEST={
    "tags": [
     "board",
     "premium"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-cards",
@@ -373,7 +427,8 @@ var MANIFEST={
    "tags": [
     "cards",
     "premium"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "moonlight-acres",
@@ -396,7 +451,8 @@ var MANIFEST={
     "life sim",
     "premium",
     "cosy"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "emberhold-defense",
@@ -418,7 +474,8 @@ var MANIFEST={
    "tags": [
     "strategy",
     "premium"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "candy-kingdom",
@@ -441,7 +498,8 @@ var MANIFEST={
     "puzzle",
     "lab",
     "cosy"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "deadfall-homestead",
@@ -464,7 +522,8 @@ var MANIFEST={
     "survival",
     "lab",
     "world"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "moondeep-delve",
@@ -487,7 +546,8 @@ var MANIFEST={
     "rpg",
     "lab",
     "world"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "starfall-runner",
@@ -509,7 +569,8 @@ var MANIFEST={
    "tags": [
     "platformer",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "midnight-diner",
@@ -531,7 +592,8 @@ var MANIFEST={
    "tags": [
     "time mgmt",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "castlefall-siege",
@@ -553,7 +615,8 @@ var MANIFEST={
    "tags": [
     "physics",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "rocket-jubilee",
@@ -576,7 +639,8 @@ var MANIFEST={
     "arcade",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "pocket-pool",
@@ -599,7 +663,8 @@ var MANIFEST={
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "streetball",
@@ -622,7 +687,8 @@ var MANIFEST={
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "clayline",
@@ -645,7 +711,8 @@ var MANIFEST={
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "harbor-run",
@@ -668,7 +735,8 @@ var MANIFEST={
     "racing",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "apex-drift",
@@ -691,7 +759,8 @@ var MANIFEST={
     "racing",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "bankshot",
@@ -713,7 +782,8 @@ var MANIFEST={
    "tags": [
     "puzzle",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "penalty-panic",
@@ -736,7 +806,8 @@ var MANIFEST={
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "ten-pin-rush",
@@ -759,7 +830,8 @@ var MANIFEST={
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "big-air-bmx",
@@ -782,7 +854,8 @@ var MANIFEST={
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "forklift-frenzy",
@@ -805,7 +878,8 @@ var MANIFEST={
     "arcade",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "deep-sea-salvage",
@@ -828,19 +902,20 @@ var MANIFEST={
     "arcade",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "timber-3d",
-   "title": "Timber Empire 3D Lab",
-   "genre": "World Sim 3D",
-   "hook": "Real 3D forest, auto-chop, cows",
+   "title": "Timber Empire Realistic Lab",
+   "genre": "World Sim",
+   "hook": "Photoreal forest, auto-chop, cows",
    "controls": "Joystick/WASD walk \u00b7 walk near trees/cows/base to auto-interact",
    "tier": "lab",
    "status": "beta",
    "url": "../timber-3d/",
    "icon": "icons/timber-3d.webp",
-   "sizeKB": 595,
+   "sizeKB": 849,
    "session": "10+ min",
    "players": "1 player",
    "input": "Touch + keyboard",
@@ -848,10 +923,12 @@ var MANIFEST={
    "offline": true,
    "mood": "build",
    "tags": [
-    "world sim 3d",
+    "world sim",
     "lab",
+    "realistic",
     "world"
-   ]
+   ],
+   "verified": false
   }
  ]
 };
@@ -859,8 +936,11 @@ var MANIFEST={
 "use strict";
 var P=window.ArcadePassport, games=MANIFEST.games;
 var bySlug={};games.forEach(function(g){bySlug[g.slug]=g});
+function isVerified(g){return g.verified===true||((g.tier==="flagship"||g.tier==="premium")&&g.status==="complete")}
+function tierRank(g){return g.tier==="flagship"?0:g.tier==="premium"?1:2}
+var verifiedGames=games.filter(isVerified),labGames=games.filter(function(g){return !isVerified(g)});
 var MEDAL={bronze:"🥉 Bronze",silver:"🥈 Silver",gold:"🥇 Gold"};
-var filter="All",query="";
+var filter="Complete",query="";
 var HUBKEY="fog-hub-v3";
 function hub(){try{return JSON.parse(localStorage.getItem(HUBKEY))||{}}catch(e){return{}}}
 function hubSave(s){try{localStorage.setItem(HUBKEY,JSON.stringify(s))}catch(e){}}
@@ -876,7 +956,7 @@ function card(g,p){
  +'<img src="'+g.icon+'" alt="" loading="lazy" decoding="async">'
  +'<div class="in"><h3>'+esc(g.title)+'</h3><p class="hook">'+esc(g.hook)+'</p>'
  +'<span class="badge genre">'+esc(g.genre)+'</span><span class="badge'+(g.status==="beta"?" beta":"")+'">'
- +(g.tier==="flagship"?"⭐ FLAGSHIP":g.tier==="premium"?"PREMIUM":"🧪 LAB · BETA")+'</span>'
+ +(g.tier==="flagship"?"⭐ FLAGSHIP · COMPLETE":g.tier==="premium"?"PREMIUM · COMPLETE":"🧪 LAB · BETA")+'</span>'
  +'<span class="medal">'+medal+'</span>'
  +'<div class="meta">⏱ '+esc(g.session||"")+' · 👤 '+esc(g.players||"1 player")+' · 📦 '+(g.sizeKB||"?")+' KB · 📴 Offline'
  +(plays?' · ▶ Played '+plays+'× on this device':'')+(rating?' · '+'★'.repeat(rating)+' your rating':'')+'</div></div></a>';
@@ -884,22 +964,23 @@ function card(g,p){
 function renderGrid(){
  var p=P.load();
  var list=games.filter(function(g){
-   var okF=filter==="All"||(filter==="Flagship"&&g.tier==="flagship")||(filter==="Premium"&&g.tier==="premium")
+   var okF=filter==="All"||(filter==="Complete"&&isVerified(g))||(filter==="Flagship"&&g.tier==="flagship")||(filter==="Premium"&&g.tier==="premium")
      ||(filter==="Lab"&&g.tier==="lab")||g.genre===filter;
    var okQ=!query||(g.title+" "+g.genre+" "+g.hook).toLowerCase().indexOf(query)>=0;
    return okF&&okQ;
  });
+ list=list.slice().sort(function(a,b){return tierRank(a)-tierRank(b)});
  document.getElementById("grid").innerHTML=list.map(function(g){return card(g,p)}).join("");
  document.getElementById("noResults").hidden=list.length>0;
- document.getElementById("countHint").textContent=games.length+" games · "
-   +games.filter(function(g){return g.tier==="flagship"}).length+" flagship · "
-   +games.filter(function(g){return g.tier==="premium"}).length+" premium · "
-   +games.filter(function(g){return g.tier==="lab"}).length+" in the Lab";
+ document.getElementById("countHint").textContent=verifiedGames.length+" complete ("
+   +games.filter(function(g){return g.tier==="flagship"}).length+" Flagship + "
+   +games.filter(function(g){return g.tier==="premium"}).length+" Premium) · "
+   +labGames.length+" Lab beta experiments · "+games.length+" total. Showing "+list.length+".";
  bindCards();
 }
 function openModal(g){
  var m=document.getElementById("modal"),s=hub(),rating=(s.ratings||{})[g.slug]||0,plays=(s.plays||{})[g.slug]||0;
- var similar=games.filter(function(x){return x.slug!==g.slug&&(x.genre===g.genre||x.mood===g.mood)}).slice(0,3);
+ var similar=games.filter(function(x){return x.slug!==g.slug&&(x.genre===g.genre||x.mood===g.mood)}).sort(function(a,b){return tierRank(a)-tierRank(b)}).slice(0,3);
  document.getElementById("sheet").innerHTML='<img src="'+g.icon+'" alt=""><div class="in"><h2>'+esc(g.title)+'</h2>'
  +'<p class="muted" style="margin-top:6px">'+esc(g.hook)+' · '+esc(g.genre)+' · '+(g.status==="beta"?"Beta — still being polished":"Complete")+'</p>'
  +'<p style="margin-top:8px">'+(g.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join("")+'</p>'
@@ -928,10 +1009,11 @@ function bindCards(){
   a.addEventListener("click",function(e){e.preventDefault();openModal(bySlug[a.getAttribute("data-slug")])});
  });
 }
-var tabs=["All","Flagship","Premium","Lab"];
+var tabs=["Complete","Flagship","Premium","Lab","All"];
+var TABLABEL={"Complete":"✅ Complete ("+verifiedGames.length+")","Flagship":"⭐ Flagship ("+games.filter(function(g){return g.tier==="flagship"}).length+")","Premium":"Premium ("+games.filter(function(g){return g.tier==="premium"}).length+")","Lab":"🧪 Lab · Beta ("+labGames.length+")","All":"All ("+games.length+")"};
 games.forEach(function(g){if(tabs.indexOf(g.genre)<0)tabs.push(g.genre)});
 document.getElementById("tabs").innerHTML=tabs.map(function(t){
- return '<button class="tab'+(t==="All"?" on":"")+'" data-tab="'+esc(t)+'">'+esc(t)+'</button>'}).join("");
+ return '<button class="tab'+(t==="Complete"?" on":"")+'" data-tab="'+esc(t)+'">'+esc(TABLABEL[t]||t)+'</button>'}).join("");
 document.querySelectorAll(".tab").forEach(function(b){b.onclick=function(){
  filter=b.getAttribute("data-tab");
  document.querySelectorAll(".tab").forEach(function(x){x.classList.toggle("on",x===b)});renderGrid();}});
@@ -941,7 +1023,7 @@ function render(){
  var featured=games.filter(function(g){return g.tier==="flagship"});
  var f=featured[Math.floor(Date.now()/864e5)%featured.length];
  var hero=document.getElementById("hero");
- hero.innerHTML='<img src="'+f.icon+'" alt=""><div class="shade"><span class="badge">⭐ FEATURED FLAGSHIP</span><h2>'+esc(f.title)+'</h2><p>'+esc(f.hook)+'</p><span><span class="play">▶ Play</span></span></div>';
+ hero.innerHTML='<img src="'+f.icon+'" alt=""><div class="shade"><span class="badge">⭐ FEATURED · FLAGSHIP · COMPLETE</span><h2>'+esc(f.title)+'</h2><p>'+esc(f.hook)+'</p><span><span class="play">▶ Play</span></span></div>';
  hero.onclick=function(){openModal(f)};
  if(!localStorage.getItem("fog-seen")){hero.classList.add("pulse");localStorage.setItem("fog-seen","1")}
  var d=P.dailyChallenge(),dg=bySlug[d.game],done=p.daily.date===d.date&&p.daily.done;
@@ -951,14 +1033,12 @@ function render(){
  var s=hub(),recent=(s.recent||[]).filter(function(x){return bySlug[x]});
  if(!recent.length&&p.lastGame&&bySlug[p.lastGame])recent=[p.lastGame];
  document.getElementById("continueSec").hidden=!recent.length;
- document.getElementById("continueGrid").innerHTML=recent.map(function(x){return card(bySlug[x],p)}).join("");
+ document.getElementById("continueGrid").innerHTML=recent.slice(0,8).map(function(x){return card(bySlug[x],p)}).join("");
  var favs=(s.favs||[]).filter(function(x){return bySlug[x]});
  document.getElementById("favSec").hidden=!favs.length;
  document.getElementById("favGrid").innerHTML=favs.map(function(x){return card(bySlug[x],p)}).join("");
- ["build","thrill","brain","cosy"].forEach(function(mood){
-   var el=document.getElementById("rail-"+mood);if(!el)return;
-   var list=games.filter(function(g){return g.mood===mood||(mood==="cosy"&&(g.tags||[]).indexOf("cosy")>=0)});
-   el.innerHTML=list.map(function(g){return card(g,p)}).join("");});
+ var face=(MANIFEST.featuredFace||[]).map(function(s){return bySlug[s]}).filter(function(g){return g&&isVerified(g)}).slice(0,8);
+ document.getElementById("rail-face").innerHTML=face.map(function(g){return card(g,p)}).join("");
  bindCards();
  document.getElementById("passportBody").innerHTML="<strong style='font-size:20px;color:#ffd98a'>"+rank.title+"</strong>"
   +"<div class='xpbar'><div style='width:"+Math.round(rank.progress*100)+"%'></div></div>"
@@ -979,7 +1059,7 @@ function render(){
 document.getElementById("surpriseBtn").onclick=function(){var s=P.surprise(false);recordPlay(s.game||s.slug||"");location.href=s.url};
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("../sw.js").catch(function(){})}
 (function(){var prefetch=function(){var s=hub(),recent=(s.recent||[])[0],idx=recent?games.findIndex(function(g){return g.slug===recent}):0;
- [1,2,3].forEach(function(n){var g=games[(Math.max(idx,0)+n)%games.length];var l=document.createElement("link");l.rel="prefetch";l.href=g.url;document.head.appendChild(l);});};
+ [1,2,3].forEach(function(n){var g=verifiedGames[n%verifiedGames.length];var l=document.createElement("link");l.rel="prefetch";l.href=g.url;document.head.appendChild(l);});};
  if(window.requestIdleCallback)requestIdleCallback(prefetch,{timeout:4000});else setTimeout(prefetch,2500);})();
 document.getElementById("exportBtn").onclick=function(){
  document.getElementById("profileJson").value=P.exportProfile();
@@ -988,6 +1068,7 @@ document.getElementById("importBtn").onclick=function(){
  try{P.importProfile(document.getElementById("profileJson").value);render();
  document.getElementById("backupMsg").textContent="Passport imported ✅";}
  catch(e){document.getElementById("backupMsg").textContent="That JSON is not a valid passport."}};
+document.getElementById("countSub").textContent="🌙 The Midnight Arcade — "+verifiedGames.length+" complete games first ("+games.filter(function(g){return g.tier==="flagship"}).length+" Flagship + "+games.filter(function(g){return g.tier==="premium"}).length+" Premium). "+labGames.length+" Lab betas are experiments below, not finished games. Free, no sign-up, works offline.";
 render();
 })();
 

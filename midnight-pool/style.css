@@ -76,9 +76,9 @@ h2{margin:8px 2px 10px;font-size:23px}
 #vs{align-self:center;color:var(--gold);font-weight:900;font-size:13px;text-align:center}
 #tableWrap{position:relative;margin:0 auto;width:min(100%,calc((100dvh - 300px)*0.525));min-width:270px}
 #cv{display:block;width:100%;height:auto;border-radius:26px;box-shadow:0 18px 44px #000c;touch-action:none}
-#powerWrap{position:absolute;right:-4px;top:12%;width:34px;height:62%;background:rgba(8,6,20,.72);border:1px solid var(--line);border-radius:17px;overflow:hidden;touch-action:none;cursor:pointer}
+#powerWrap{position:absolute;right:4px;top:12%;width:48px;height:62%;background:rgba(8,6,20,.72);border:1px solid var(--line);border-radius:17px;overflow:hidden;touch-action:none;cursor:pointer}
 #powerFill{position:absolute;left:0;right:0;bottom:0;height:35%;background:linear-gradient(0deg,#37c978,#e8c15a 60%,#e0483e);transition:none}
-#powerLabel{position:absolute;inset:auto 0 6px;text-align:center;font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 3px #000;line-height:1.25;pointer-events:none}
+#powerLabel{position:absolute;inset:auto 0 8px;text-align:center;font-size:10px;font-weight:900;color:#fff;text-shadow:0 1px 3px #000;line-height:1.25;pointer-events:none}
 #msgBar{text-align:center;font-weight:700;font-size:15px;min-height:40px;display:grid;place-items:center;padding:4px 8px;color:#ffe9a8}
 #controls{display:flex;gap:9px;align-items:center;justify-content:center}
 .ctl{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:14px;font-size:19px;font-weight:900;padding:13px 15px;cursor:pointer}
@@ -138,3 +138,24 @@ h2{margin:8px 2px 10px;font-size:23px}
 #clubMenu button.gold{background:linear-gradient(180deg,#f4d67c,#c99a2e);color:#2a1e04;border-color:#ffe9a8}
 
 #clubHud button,#clubMenuBtn{min-height:44px;min-width:44px}
+
+/* first30s gate: thumb targets + readable foul */
+#powerPct{font-size:15px;color:#ffe9a8}
+#msgBar{font-size:16px;line-height:1.35}
+#msgBar.foul{color:#ffd9d2;background:rgba(165,32,22,.42);border:1px solid #e0483e;border-radius:12px;font-weight:900}
+.ctl{min-height:52px;min-width:52px}
+.ctl.shoot{min-height:56px}
+#quickBreak{font-size:18px;padding:17px 14px}
+
+/* first30s fit at 390x844: no scroll, controls fully on screen */
+main:has(#scr-game.active){padding:8px 12px 8px}
+header{padding:7px 12px}
+#scoreBar{margin-bottom:6px}
+.pcard{min-height:46px;padding:5px 9px}
+.mini{width:14px;height:14px;font-size:8px}
+#msgBar{min-height:46px;padding:3px 8px}
+.ctl{padding:11px 14px}
+.ctl.shoot{padding:13px 10px}
+#spinPad{width:56px;height:56px}
+#powerWrap{width:44px;background:rgba(8,6,20,.45)}
+#powerFill{opacity:.82}

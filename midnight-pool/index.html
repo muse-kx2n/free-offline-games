@@ -2,11 +2,11 @@
 <html lang="en"><head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Midnight Pool Masters — G's Midnight Arcade</title>
-<link rel="stylesheet" href="style.css?v=polish1"></head>
+<link rel="stylesheet" href="style.css?v=first30"></head>
 <body>
 <header>
   <a class="back" href="../arcade/">‹ Arcade</a>
-  <div class="title">🎱 Midnight Pool Masters</div>
+  <div class="title">🎱 Midnight Pool</div>
   <div class="coins" id="coinPill">🪙 0</div>
   <button id="muteBtn" class="iconbtn" aria-label="Mute">🔊</button>
 </header>
@@ -21,7 +21,9 @@
       Win coins, buy cues, climb from Smoky Joe's Bar to the Midnight Hall.</p>
       <div id="homeStats" class="stats"></div>
     </div>
-    <button class="bigbtn gold" data-go="club">🏛️ Enter the Club — walk the rooms</button>
+    <button id="quickBreak" class="bigbtn gold">▶ Break now — Quick 8-Ball (friendly, no stake)</button>
+    <button id="resumeRack" class="bigbtn hidden">↩️ Resume saved rack</button>
+    <button class="bigbtn" data-go="club">🏛️ Enter the Club — walk the rooms</button>
     <button class="bigbtn" data-go="league">🏆 League — Career Ladder</button>
     <button class="bigbtn" data-go="modes">🎱 Play a Match</button>
     <button class="bigbtn" data-go="tourney">🎖️ Tournament</button>
@@ -201,7 +203,7 @@
     <div id="scoreBar"></div>
     <div id="tableWrap">
       <canvas id="cv" width="420" height="800"></canvas>
-      <div id="powerWrap"><div id="powerFill"></div><div id="powerLabel">POWER<br>pull ↓</div></div>
+      <div id="powerWrap"><div id="powerFill"></div><div id="powerLabel"><span id="powerPct">85%</span><br>POWER<br>pull ↓<br>release</div></div>
     </div>
     <div id="msgBar">Rack 'em up!</div>
     <div id="controls">
@@ -215,7 +217,8 @@
       <button id="resumeBtn">▶ Resume</button>
       <button id="rerackBtn">🔄 Re-rack</button>
       <button id="forfeitBtn">🏳️ Forfeit</button>
-      <button id="quitBtn">✕ Quit to menu</button>
+      <button id="quitBtn">🏠 Home (rack saved)</button>
+      <button id="clubBtn">🏛️ Club (rack saved)</button>
     </div>
   </section>
 </main>
@@ -228,5 +231,5 @@
 <script src="data.js"></script>
 <script src="world.js"></script>
 <script src="engine.js"></script>
-<script src="game.js?v=polish1"></script>
+<script src="game.js?v=first30"></script>
 </body></html>

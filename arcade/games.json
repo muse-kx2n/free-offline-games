@@ -1,6 +1,53 @@
 {
- "version": "hub3",
+ "version": "hub32-truthful",
  "count": 32,
+ "counts": {
+  "total": 32,
+  "complete": 13,
+  "flagship": 6,
+  "premium": 7,
+  "labBeta": 19
+ },
+ "dailyPool": [
+  "timber-empire",
+  "motherlode-mine",
+  "nightline-express",
+  "midnight-pool",
+  "money-tycoon",
+  "midnight-chess",
+  "midnight-fishing",
+  "lanternwatch",
+  "apex-drift-afterlight",
+  "midnight-ludo",
+  "midnight-cards",
+  "moonlight-acres",
+  "emberhold-defense"
+ ],
+ "surprisePool": [
+  "timber-empire",
+  "motherlode-mine",
+  "nightline-express",
+  "midnight-pool",
+  "money-tycoon",
+  "midnight-chess",
+  "midnight-fishing",
+  "lanternwatch",
+  "apex-drift-afterlight",
+  "midnight-ludo",
+  "midnight-cards",
+  "moonlight-acres",
+  "emberhold-defense"
+ ],
+ "featuredFace": [
+  "midnight-pool",
+  "timber-empire",
+  "motherlode-mine",
+  "midnight-chess",
+  "midnight-fishing",
+  "nightline-express",
+  "moonlight-acres",
+  "emberhold-defense"
+ ],
  "games": [
   {
    "slug": "timber-empire",
@@ -23,7 +70,8 @@
     "world sim",
     "flagship",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "motherlode-mine",
@@ -46,7 +94,8 @@
     "world sim",
     "flagship",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "nightline-express",
@@ -68,7 +117,8 @@
    "tags": [
     "simulation",
     "flagship"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-pool",
@@ -91,7 +141,8 @@
     "sport",
     "flagship",
     "quick"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "money-tycoon",
@@ -114,7 +165,8 @@
     "world sim",
     "flagship",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-chess",
@@ -136,7 +188,8 @@
    "tags": [
     "board",
     "flagship"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-fishing",
@@ -160,7 +213,8 @@
     "premium",
     "cosy",
     "world"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "lanternwatch",
@@ -183,7 +237,8 @@
     "simulation",
     "premium",
     "cosy"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "apex-drift-afterlight",
@@ -206,7 +261,8 @@
     "racing",
     "premium",
     "quick"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-ludo",
@@ -228,7 +284,8 @@
    "tags": [
     "board",
     "premium"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "midnight-cards",
@@ -250,7 +307,8 @@
    "tags": [
     "cards",
     "premium"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "moonlight-acres",
@@ -273,7 +331,8 @@
     "life sim",
     "premium",
     "cosy"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "emberhold-defense",
@@ -295,7 +354,8 @@
    "tags": [
     "strategy",
     "premium"
-   ]
+   ],
+   "verified": true
   },
   {
    "slug": "candy-kingdom",
@@ -318,7 +378,8 @@
     "puzzle",
     "lab",
     "cosy"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "deadfall-homestead",
@@ -341,7 +402,8 @@
     "survival",
     "lab",
     "world"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "moondeep-delve",
@@ -364,7 +426,8 @@
     "rpg",
     "lab",
     "world"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "starfall-runner",
@@ -386,7 +449,8 @@
    "tags": [
     "platformer",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "midnight-diner",
@@ -408,7 +472,8 @@
    "tags": [
     "time mgmt",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "castlefall-siege",
@@ -430,7 +495,8 @@
    "tags": [
     "physics",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "rocket-jubilee",
@@ -453,7 +519,8 @@
     "arcade",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "pocket-pool",
@@ -476,7 +543,8 @@
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "streetball",
@@ -499,7 +567,8 @@
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "clayline",
@@ -522,7 +591,8 @@
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "harbor-run",
@@ -545,7 +615,8 @@
     "racing",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "apex-drift",
@@ -568,7 +639,8 @@
     "racing",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "bankshot",
@@ -590,7 +662,8 @@
    "tags": [
     "puzzle",
     "lab"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "penalty-panic",
@@ -613,7 +686,8 @@
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "ten-pin-rush",
@@ -636,7 +710,8 @@
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "big-air-bmx",
@@ -659,7 +734,8 @@
     "sport",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "forklift-frenzy",
@@ -682,7 +758,8 @@
     "arcade",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "deep-sea-salvage",
@@ -705,7 +782,8 @@
     "arcade",
     "lab",
     "quick"
-   ]
+   ],
+   "verified": false
   },
   {
    "slug": "timber-3d",
@@ -729,7 +807,8 @@
     "lab",
     "realistic",
     "world"
-   ]
+   ],
+   "verified": false
   }
  ]
 }

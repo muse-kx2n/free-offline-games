@@ -437,7 +437,7 @@ ok(Wd.ROOMS.some(r => r.id === 'velvet') && Wd.ROOMS.some(r => r.id === 'annex')
       width: 420, height: 640, _cls: new Set(id === 'clubDialog' || id === 'clubMenu' || id === 'interactBtn' || id === 'clubPrompt' ? ['hidden'] : []),
       _handlers: {},
       classList: { add(c) { el._cls.add(c); }, remove(c) { el._cls.delete(c); },
-        toggle(c) { el._cls.has(c) ? el._cls.delete(c) : el._cls.add(c); },
+        toggle(c, force) { const on = force === undefined ? !el._cls.has(c) : !!force; on ? el._cls.add(c) : el._cls.delete(c); return on; },
         contains(c) { return el._cls.has(c); } },
       addEventListener(ev, fn) { (el._handlers[ev] = el._handlers[ev] || []).push(fn); },
       querySelectorAll() {
@@ -466,7 +466,18 @@ ok(Wd.ROOMS.some(r => r.id === 'velvet') && Wd.ROOMS.some(r => r.id === 'annex')
   vm.createContext(sandbox);
   ['data.js', 'world.js', 'engine.js', 'game.js'].forEach(f =>
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f }));
-  ok(els['scr-club']._cls.has('active'), 'DOM smoke: boots onto club floor');
+  // first30s gate: boot lands on a legal 8-ball table, you break, rack saved
+  ok(els['scr-game']._cls.has('active'), 'first30: boots straight to the table');
+  ok(els['msgBar'].textContent.includes('Your break'), 'first30: break prompt readable: ' + els['msgBar'].textContent);
+  ok(!els['shootBtn'].disabled, 'first30: SHOOT live at boot');
+  const bootSave = JSON.parse(store['midnight-pool-match-v1']);
+  eq(bootSave.cfg.mode, '8ball', 'first30: boot match is 8-ball');
+  eq(bootSave.cfg.stake, 0, 'first30: boot match is friendly (no stake taken)');
+  eq(bootSave.paused, false, 'first30: rack saved unpaused from rack-up');
+  ok(typeof bootSave.aim === 'number' && bootSave.power > 0.5, 'first30: aim/power saved with rack');
+  els['clubBtn']._handlers.click[0]();
+  ok(els['scr-club']._cls.has('active'), 'first30: club escape from table');
+  eq(JSON.parse(store['midnight-pool-match-v1']).paused, true, 'first30: leaving table pauses saved rack');
   let now = 1000;
   for (let i = 0; i < 30; i++) { const cb = rafCb; rafCb = null; now += 16.7; cb(now); }
   ok(true, 'DOM smoke: 30 club frames render without error');
@@ -496,7 +507,12 @@ ok(Wd.ROOMS.some(r => r.id === 'velvet') && Wd.ROOMS.some(r => r.id === 'annex')
   ok(els['scr-game']._cls.has('active'), 'DOM smoke: challenge starts the match');
   eq(JSON.parse(store['midnight-pool-masters-v1']).coins, 1234 - 40, 'DOM smoke: league stake deducted once');
   els['quitBtn']._handlers.click[0]();
-  ok(els['scr-club']._cls.has('active'), 'DOM smoke: quit returns to club floor');
+  ok(els['scr-home']._cls.has('active'), 'DOM smoke: quit returns home, rack saved');
+  const quitSave = JSON.parse(store['midnight-pool-match-v1']);
+  ok(quitSave.paused && quitSave.cfg.stake === 40, 'DOM smoke: staked rack saved paused, stake intact');
+  els['resumeRack']._handlers.click[0]();
+  ok(els['scr-game']._cls.has('active'), 'DOM smoke: Resume saved rack returns to table');
+  eq(JSON.parse(store['midnight-pool-masters-v1']).coins, 1234 - 40, 'DOM smoke: resume does not re-deduct stake');
   // id references in index.html all resolve in game.js
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const gameSrc = fs.readFileSync(path.join(dir, 'game.js'), 'utf8');

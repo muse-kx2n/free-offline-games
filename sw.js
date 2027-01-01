@@ -1,6 +1,6 @@
 /* Free Offline Games service worker — versioned cache, offline after first load.
    Bump VERSION on hub/manifest changes; old caches are deleted on activate. */
-var VERSION = "fog-hub3-v1";
+var VERSION = "fog-hub3-v2";
 var CORE = ["./", "./arcade/", "./arcade/games.json", "./arcade/passport.js?v=qa1",
   "./arcade/boot.js?v=qa1", "./arcade/save-guard.js?v=sg1", "./404.html"];
 self.addEventListener("install", function (e) {

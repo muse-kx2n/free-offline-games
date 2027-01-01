@@ -9,7 +9,9 @@ function ok(cond, name, extra) {
   else { fail++; console.log("FAIL:", name, extra !== undefined ? JSON.stringify(extra) : ""); }
 }
 function totalUnits(s) {
-  let n = E.bagCount(s.player.bag) + E.bagCount(s.stockpile) + E.bagCount(s.crushed) + E.bagCount(s.ingots);
+  let n = E.bagCount(s.player.bag) + E.bagCount(s.stockpile) + E.bagCount(s.crushed) + E.bagCount(s.ingots)
+    + E.bagCount(s.assayed || {}) + E.bagCount(s.refined || {}) + E.bagCount(s.cutgems || {})
+    + (s.pickups || []).length;
   s.piles.forEach(p => n += E.bagCount(p.bag));
   Object.values(s.carts).forEach(c => n += E.bagCount(c.cargo));
   s.workers.forEach(w => n += E.bagCount(w.bag));
@@ -234,7 +236,7 @@ function discoverAll(s) {
   const s2 = E.deserialize(E.serialize(s));
   run(s2, 3);
   ok(s2.ledger.filter(l => l.reason === "mission:m1").length <= 1, "no re-pay after reload");
-  ok(E.MISSIONS.length === 12, "12 missions");
+  ok(E.MISSIONS.length === 14, "14 missions (Abyssal Vault pair appended)");
 }
 
 /* --- save round-trip + backup validity + old-save migration --- */
@@ -295,7 +297,7 @@ function discoverAll(s) {
   s.player.floor = s.cavein.floor; s.player.x = s.cavein.x; s.player.y = E.floorById(s.cavein.floor).y;
   run(s, 4);
   ok(s.cavein === null, "cave-in resolves");
-  ok(totalUnits(s) === unitsBefore + 2, "rubble gold pile appears, nothing lost",
+  ok(totalUnits(s) === unitsBefore + 2, "rubble gold chunks appear, nothing lost",
      [totalUnits(s), unitsBefore]);
 }
 
@@ -477,6 +479,267 @@ ok(Math.abs(E.workerEfficiency({ age: 0 }) - 0.55) < 1e-9 &&
   ok(pb >= 8 && pb <= 12, "audit02: operator payback 8-12 min", pb);
   ok(E.UNSTAFFED_RATE === 0.30 && E.ROLES.operator.wage === 85,
      "audit02: unstaffed 30%, operator wage $85");
+}
+
+
+/* --- expansion: Abyssal Vault zone 4 + new ores --- */
+{
+  const s = E.newState(7);
+  ok(E.FLOORS.filter(f => f.zone === 4).length === 2, "zone4 has 2 galleries");
+  ok(E.ZONES[4].name === "The Abyssal Vault" && E.ZONES[4].depth > E.ZONES[3].depth, "Abyssal Vault below Golden Dark");
+  const z4ores = new Set(s.nodes.filter(n => n.zone === 4).map(n => n.ore));
+  ok(["platinum", "moonstone", "voidcrystal"].every(o => z4ores.has(o)), "zone4 veins: platinum/moonstone/void", [...z4ores]);
+  ok(s.nodes.filter(n => ["platinum", "moonstone", "voidcrystal"].includes(n.ore)).every(n => n.zone === 4),
+     "new ores only in zone4 (old-zone veins unchanged)");
+  const firstZ4 = s.nodes.findIndex(n => n.zone === 4);
+  ok(s.nodes.slice(firstZ4).every(n => n.zone === 4), "zone4 nodes appended after old nodes (save ids stable)");
+  ok(!E.canReach(s, "surface", "z4a"), "zone4 unreachable before lift4");
+  s.money = 100000;
+  ok(!E.build(s, "lift4") && s.money === 100000, "lift4 requires lift3 first, no charge on refusal");
+  s.builds.lift2 = true; ok(E.build(s, "lift3"), "lift3 builds");
+  ok(E.build(s, "lift4") && E.canReach(s, "surface", "z4b"), "zone4 reachable after lift4");
+  ok(E.BUILDS.lift4.cost === 38000, "lift4 unlock cost $38k");
+  const voidNode = s.nodes.find(n => n.ore === "voidcrystal");
+  s.player.floor = voidNode.floor; s.player.x = voidNode.x; s.player.y = E.floorById(voidNode.floor).y;
+  s.upgrades.pick = 3;
+  ok(E.contextAction(s).id === "too-hard", "void crystal needs tier-4 pick");
+  s.upgrades.pick = 4;
+  ok(E.contextAction(s).id === "mine", "void crystal mineable with tier-4 pick");
+  const plat = s.nodes.find(n => n.ore === "platinum");
+  s.upgrades.pick = 3; s.player.floor = plat.floor; s.player.x = plat.x; s.player.y = E.floorById(plat.floor).y;
+  ok(E.contextAction(s).id === "mine", "platinum mineable with tier-3 pick");
+  ok(E.ORES.platinum.price > E.ORES.starmetal.price && E.ORES.voidcrystal.price > E.ORES.moonstone.price,
+     "new ore prices ascend with depth");
+  // zone4 hazard: cave-in rubble is moonstone chunks
+  const hz = richState(); hz.builds.lift2 = hz.builds.lift3 = hz.builds.lift4 = true;
+  hz.time = 2; hz.hazardT = 0.05; // floors[2] = z4a
+  run(hz, 0.2);
+  ok(hz.cavein && hz.cavein.floor === "z4a", "cave-in can strike Abyssal Vault", hz.cavein);
+  const beforeHz = totalUnits(hz);
+  hz.player.floor = "surface"; hz.player.x = 1000;
+  run(hz, 4);
+  ok(totalUnits(hz) === beforeHz + 2, "zone4 rubble adds exactly 2 units", [totalUnits(hz), beforeHz]);
+  ok(hz.pickups.every(pk => pk.ore === "moonstone") || hz.piles.some(pl => pl.bag.moonstone > 0),
+     "zone4 rubble is moonstone");
+}
+
+/* --- expansion: proximity auto-collect, chunk physics, pack weight --- */
+{
+  const s = E.newState(42);
+  s.player.floor = "z1a"; s.player.x = 1000; s.player.y = E.floorById("z1a").y;
+  const bag = E.emptyBag(); bag.coal = 5; bag.gold = 5;
+  s.piles.push({ id: 901, x: 1080, floor: "z1a", bag, claimedBy: null });
+  const ev = [];
+  for (let t = 0; t < 0.2; t += 0.1) E.tick(s, 0.1, {}, ev);
+  ok(s.player.bag.gold === 3 && s.player.bag.coal === 0, "walk near pile: magnet-collects best ore first", s.player.bag);
+  ok(ev.some(e => e.type === "collect" && e.ore === "gold"), "collect event emitted for pop/label/sound");
+  run(s, 2);
+  ok(E.bagCount(s.player.bag) === 10 && s.piles.length === 0, "pile fully auto-collected into pack");
+  ok(s.stats.collected === 10, "collected stat tracked");
+  // far pile untouched
+  const far = E.newState(42);
+  far.player.floor = "z1a"; far.player.x = 1000; far.player.y = E.floorById("z1a").y;
+  const fb = E.emptyBag(); fb.gold = 4;
+  far.piles.push({ id: 902, x: 1600, floor: "z1a", bag: fb, claimedBy: null });
+  run(far, 2);
+  ok(E.bagCount(far.player.bag) === 0 && E.bagCount(far.piles[0].bag) === 4, "far pile not collected");
+  // full pack: nothing lost, loot stays
+  const full = E.newState(42);
+  full.player.floor = "z1a"; full.player.x = 1000; full.player.y = E.floorById("z1a").y;
+  full.player.bag.coal = 10;
+  const gb = E.emptyBag(); gb.gold = 5;
+  full.piles.push({ id: 903, x: 1050, floor: "z1a", bag: gb, claimedBy: null });
+  run(full, 1);
+  ok(E.bagCount(full.piles[0].bag) === 5 && full.player.bag.gold === 0, "full pack leaves pile intact");
+  // chunks: bounce/settle far away, conserve units, settle into pile eventually
+  const ch = E.newState(42); // player on surface, chunks underground
+  E.spawnPickups(ch, "gold", 3, 1500, "z1a");
+  ok(ch.pickups.length === 3 && ch.pickups[0].vy < 0, "chunks pop out with upward velocity");
+  run(ch, 3);
+  ok(totalUnits(ch) === 3, "chunks conserve units while settling", totalUnits(ch));
+  ok(ch.pickups.every(pk => pk.settled && pk.y === E.floorById("z1a").y - 9), "chunks settle on gallery floor");
+  run(ch, 4);
+  ok(ch.pickups.length === 0 && ch.piles.some(pl => pl.bag.gold === 3), "settled chunks merge into hauler pile");
+  // chunks magnet-pop when avatar near
+  const mg = E.newState(42);
+  mg.player.floor = "z1a"; mg.player.x = 1000; mg.player.y = E.floorById("z1a").y;
+  E.spawnPickups(mg, "moonstone", 3, 1090, "z1a");
+  run(mg, 2);
+  ok(mg.player.bag.moonstone === 3 && mg.pickups.length === 0, "nearby chunks magnet into pack");
+  // mining spill becomes chunks
+  const sp = E.newState(42);
+  const node = sp.nodes.find(n => n.floor === "z1a" && n.ore === "coal" && n.x > 900);
+  sp.player.floor = "z1a"; sp.player.x = node.x; sp.player.y = E.floorById("z1a").y;
+  sp.player.bag.iron = 10;
+  for (let i = 0; i < 6 && sp.pickups.length === 0; i++) { sp.player.swingT = 0; E.doAction(sp, []); }
+  ok(sp.pickups.length >= 1, "full-pack mining spill pops out as chunks", sp.pickups.map(pk => pk.ore));
+  // weight slows avatar
+  function walkDist(load) {
+    const w = E.newState(42);
+    w.player.floor = "z1a"; w.player.x = 1000; w.player.y = E.floorById("z1a").y;
+    if (load) w.player.bag.platinum = 10;
+    for (let t = 0; t < 1; t += 0.1) E.tick(w, 0.1, { x: 1, y: 0 }, []);
+    return w.player.x - 1000;
+  }
+  const emptyD = walkDist(false), heavyD = walkDist(true);
+  const hs = E.newState(1); hs.player.bag.platinum = 10;
+  ok(E.bagWeight(hs.player.bag) === 30 && E.derived(hs).weightKg === 30, "pack weight in kg");
+  ok(E.derived(hs).speedMult === 0.75, "full platinum pack slows 25%", E.derived(hs).speedMult);
+  ok(heavyD < emptyD * 0.82 && heavyD > 0, "heavy pack measurably slows walking", [heavyD, emptyD]);
+}
+
+/* --- expansion: proximity prompts, no auto-sell --- */
+{
+  const s = richState();
+  s.player.floor = "surface"; s.player.y = 260;
+  s.player.x = E.REFINERY_X;
+  ok(E.contextAction(s).id === "machine" && E.contextAction(s).machine === "refinery", "near refinery: one-tap prompt");
+  s.player.x = E.GEMCUTTER_X;
+  ok(E.contextAction(s).machine === "gemcutter", "near gem cutter: one-tap prompt");
+  s.player.x = E.ASSAYER_X;
+  ok(E.contextAction(s).machine === "assayer", "near assayer: one-tap prompt");
+  s.player.x = E.BOARD_X;
+  ok(E.contextAction(s).id === "board", "near mission board: one-tap prompt");
+  s.player.x = E.SELL_X;
+  ok(E.contextAction(s).id === "sell", "near ore yard: SELL prompt (nearest station wins)");
+  E.hire(s, "miner");
+  s.workers[0].x = 850; s.workers[0].floor = "surface"; s.workers[0].y = 260;
+  s.player.x = 850;
+  ok(E.contextAction(s).id === "crew", "near crew: talk prompt");
+  const ev = [];
+  s.player.x = E.BOARD_X; E.doAction(s, ev);
+  s.player.x = E.REFINERY_X; E.doAction(s, ev);
+  s.player.x = 850; E.doAction(s, ev);
+  ok(ev.map(e => e.type).join(",") === "board,machine,crew-talk", "one-tap prompt events fire", ev.map(e => e.type));
+  ok(ev[1].stall === "not-built", "machine prompt reports stall state");
+  // walking near sell/machine never auto-sells or auto-runs anything
+  const ns = E.newState(42);
+  ns.stockpile.gold = 5; ns.player.x = E.SELL_X;
+  const money0 = ns.money;
+  run(ns, 2);
+  ok(ns.stockpile.gold === 5 && ns.money === money0, "proximity alone never auto-sells");
+}
+
+/* --- expansion: refinery / gem cutter / assayer economy --- */
+{
+  ok(E.REFINED_MULT <= 1.8 && E.CUT_MULT <= 1.8 && E.ASSAYED_MULT <= 1.8 && E.PROCESSED_MULT_CAP === 1.8,
+     "all processed tiers <=1.8x raw");
+  const cap = richState(); cap.addons.contracts = 3;
+  ok(E.derived(cap).priceMult <= 8 && E.derived(cap).priceMult === 2.5, "price multiplier capped (2.5 <= 8)");
+  // assayer: precious only
+  const a = richState(); E.build(a, "assayer");
+  a.stockpile.gold = 10; a.stockpile.coal = 10;
+  ok(E.machineStatus(a).assayer === "running-slow", "assayer stall: running-slow unstaffed");
+  run(a, 60);
+  ok(a.assayed.gold > 0 && a.stockpile.coal === 10 && totalUnits(a) === 20,
+     "assayer certifies precious only, conserves units", [a.assayed.gold, totalUnits(a)]);
+  // gem cutter: gems only, from crushed
+  const g = richState(); E.build(g, "gemcutter");
+  g.crushed.moonstone = 10; g.crushed.copper = 10;
+  run(g, 60);
+  ok(g.cutgems.moonstone > 0 && g.crushed.copper === 10 && totalUnits(g) === 20,
+     "gem cutter cuts gems only, conserves units", [g.cutgems.moonstone, totalUnits(g)]);
+  // refinery: best ingots first
+  const r = richState(); E.build(r, "refinery");
+  r.ingots.copper = 10; r.ingots.platinum = 10;
+  run(r, 60);
+  ok(r.refined.platinum > 0 && r.refined.copper === 0 && totalUnits(r) === 20,
+     "refinery refines best ingots first, conserves units", [r.refined.platinum, totalUnits(r)]);
+  // stall labels + capacity
+  const st = richState();
+  ok(E.machineStatus(st).refinery === "not-built" && E.machineStatus(st).gemcutter === "not-built"
+     && E.machineStatus(st).assayer === "not-built", "new machines stall: not-built");
+  E.build(st, "refinery");
+  ok(E.machineStatus(st).refinery === "no-input", "refinery stall: no-input");
+  st.ingots.platinum = 1; st.refined.coal = E.derived(st).storeCap;
+  ok(E.machineStatus(st).refinery === "output-full", "refinery stall: output-full at yard capacity");
+  // opex is charged while running
+  const ox = richState(); E.build(ox, "refinery"); ox.ingots.platinum = 50;
+  const oxMoney = ox.money; run(ox, 10);
+  ok(ox.money < oxMoney && oxMoney - ox.money >= 7 && oxMoney - ox.money <= 9,
+     "refinery opex ~$0.80/s while running", oxMoney - ox.money);
+  // exact tier sale values + no duplicate sale + premium mode
+  function tierValue(bagName, mode, ore, n) {
+    const t = E.newState(1); t.money = 0; t[bagName][ore] = n;
+    const first = E.sellStock(t, mode, []);
+    const second = E.sellStock(t, mode, []);
+    return [first, second];
+  }
+  ok(tierValue("refined", "refined", "platinum", 10)[0] === 6840, "10 refined platinum = 3800x1.8");
+  ok(tierValue("cutgems", "cutgems", "voidcrystal", 10)[0] === 17100, "10 cut void = 9500x1.8");
+  ok(tierValue("assayed", "assayed", "gold", 10)[0] === 1350, "10 assayed gold = 900x1.5");
+  ok(tierValue("refined", "refined", "platinum", 10)[1] === 0, "repeat sale pays 0 (no duplicate sale)");
+  const prem = E.newState(1); prem.money = 0;
+  prem.stockpile.coal = 10; prem.crushed.coal = 10; prem.refined.gold = 2; prem.cutgems.moonstone = 1;
+  const premGain = E.sellStock(prem, "premium", []);
+  ok(premGain === Math.round(180 * 1.8) + Math.round(560 * 1.8) && prem.stockpile.coal === 10 && prem.crushed.coal === 10,
+     "premium mode sells top tiers only", premGain);
+  const best = E.newState(1); best.money = 0;
+  best.stockpile.coal = 1; best.assayed.gold = 1; best.refined.gold = 1; best.cutgems.moonstone = 1;
+  E.sellStock(best, "best", []);
+  ok(totalUnits(best) === 0, "best mode sells every tier");
+  // all machines together: conservation + inventory value never exceeds 1.8x raw
+  const all = richState();
+  ["crusher", "assayer", "smelter", "refinery", "gemcutter"].forEach(k => E.build(all, k));
+  all.stockpile.gold = 20; all.stockpile.platinum = 20; all.stockpile.moonstone = 20;
+  all.stockpile.voidcrystal = 20; all.stockpile.copper = 20;
+  all.crushed.moonstone = 10; all.ingots.platinum = 10;
+  const units0 = totalUnits(all);
+  const rawValue = E.bagValue(all.stockpile, 1) + E.bagValue(all.crushed, 1) + E.bagValue(all.ingots, 1);
+  run(all, 300);
+  ok(totalUnits(all) === units0, "all machines conserve every unit", [totalUnits(all), units0]);
+  const invValue = E.bagValue(all.stockpile, 1) + E.bagValue(all.crushed, E.CRUSH_MULT)
+    + E.bagValue(all.assayed, E.ASSAYED_MULT) + E.bagValue(all.ingots, E.INGOT_MULT)
+    + E.bagValue(all.refined, E.REFINED_MULT) + E.bagValue(all.cutgems, E.CUT_MULT);
+  ok(invValue <= rawValue * 1.8 + 1, "processed inventory value <=1.8x raw", [Math.round(invValue), rawValue]);
+  ok(E.bagCount(all.refined) + E.bagCount(all.cutgems) + E.bagCount(all.assayed) > 0,
+     "new machines actually produce", [E.bagCount(all.refined), E.bagCount(all.cutgems), E.bagCount(all.assayed)]);
+  // emergency sell sweeps new tiers + chunks
+  const em = E.newState(42); em.money = 0; em.resting = true;
+  em.refined.platinum = 2; em.cutgems.moonstone = 1; em.assayed.gold = 3;
+  E.spawnPickups(em, "voidcrystal", 2, 1000, "surface");
+  const rec = E.emergencySell(em, []);
+  ok(rec.proceeds > 0 && totalUnits(em) === 0 && !em.resting, "emergency sell sweeps new tiers + chunks", rec);
+  ok(E.operatorPaybackMin() >= 8 && E.operatorPaybackMin() <= 12, "operator payback still sane");
+}
+
+/* --- expansion: save migration (old save never wiped) + new round-trip --- */
+{
+  const oldSave = JSON.stringify({
+    schema: 1, seed: 42, time: 5000, money: 12345, totalEarned: 99999,
+    player: { x: 1000, floor: "z3a", bag: { gold: 2 }, pickWear: 5 },
+    stockpile: { copper: 7 }, crushed: {}, ingots: { gold: 1 },
+    upgrades: { pick: 3 }, builds: { crusher: true, lift2: true, lift3: true }, addons: {},
+    workers: [{ role: "miner", name: "Ada", bag: { coal: 1 } }],
+    piles: [], carts: [], nodes: [[0, 5, 1]], mission: 12, claimedMissions: ["m1"],
+    stats: { minedByHand: 50 }, settings: {}, sellMode: "best", lastSeen: 0
+  });
+  ok(E.isValidSave(oldSave), "pre-expansion save still validates");
+  const mig = E.deserialize(oldSave);
+  ok(mig.money === 12345 && mig.player.bag.gold === 2 && mig.stockpile.copper === 7 && mig.ingots.gold === 1,
+     "old save money/ore preserved exactly");
+  ok(mig.player.floor === "z3a" && mig.workers.length === 1 && mig.mission === 12,
+     "old save position/crew/mission preserved");
+  ok(mig.builds.lift4 === false && E.bagCount(mig.refined) === 0 && mig.pickups.length === 0
+     && mig.player.bag.voidcrystal === 0, "new fields default safely on old save");
+  ok(mig.nodes[0].amount === 5 && mig.nodes[0].discovered, "old node state maps to same node id");
+  mig.money = 50000;
+  ok(E.build(mig, "lift4"), "migrated save can build Abyssal lift");
+  run(mig, 5);
+  ok(isFinite(mig.money), "migrated save ticks cleanly");
+  // new-state round-trip incl zone4 + tiers + chunks
+  const s = richState();
+  s.builds.lift2 = s.builds.lift3 = s.builds.lift4 = true;
+  s.player.floor = "z4b"; s.player.y = E.floorById("z4b").y; s.player.x = 1200;
+  s.refined.platinum = 2; s.cutgems.voidcrystal = 1; s.assayed.gold = 3;
+  s.player.bag.moonstone = 2; s.stats.zone4Reached = 1; s.stats.collected = 9;
+  E.spawnPickups(s, "moonstone", 2, 1500, "z4a");
+  const back = E.deserialize(E.serialize(s));
+  ok(back.player.floor === "z4b" && back.refined.platinum === 2 && back.cutgems.voidcrystal === 1
+     && back.assayed.gold === 3 && back.player.bag.moonstone === 2, "new tiers + zone4 position round-trip");
+  ok(back.pickups.length === 2 && back.pickups[0].ore === "moonstone", "dropped chunks round-trip");
+  ok(back.stats.zone4Reached === 1 && back.stats.collected === 9, "new stats round-trip");
+  ok(totalUnits(back) === totalUnits(s), "all units round-trip with expansion", [totalUnits(back), totalUnits(s)]);
 }
 
 console.log("\n" + pass + " PASS, " + fail + " FAIL");

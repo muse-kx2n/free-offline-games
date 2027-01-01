@@ -25,14 +25,14 @@ ok(all.includes('../arcade/passport.js')&&all.includes('ArcadePassport'),'guarde
 for(const f of ['engine.js','game.js']){ try{new vm.Script(fs.readFileSync(path.join(dir,f),'utf8'));ok(true,f+' syntax');}catch(e){ok(false,f+' syntax '+e.message);} }
 
 /* catalogue / Grok ratios */
-ok(Object.keys(E.BIZ).length===3,'3 purchasable plots');
+ok(Object.keys(E.BIZ).length===6,'6 purchasable plots (2 streets)');
 ok(E.PRODUCTS.gadget.price/(2*E.PRODUCTS.parts.price)<=1.8,'value-add net <=1.8x raw (gadget)');
 { const s=E.createState({}); s.marquee=3; s.biz.cafe.priceTier=2;
   ok(E.effectivePriceMult(s,s.biz.cafe)<=8,'effective price multiplier hard cap x8');
   ok(Math.abs(E.effectivePriceMult(s,s.biz.cafe)-2.34)<0.01,'actual max multiplier 2.34x explicit');
   ok(E.priceMult(s)<=1.95,'marquee prices-only cap 1.95'); }
 ok(E.ROLES.cashier&&E.ROLES.stocker&&E.ROLES.operator&&E.ROLES.manager,'4 worker roles');
-ok(E.MISSIONS.length===12,'12 missions');
+ok(E.MISSIONS.length===15,'15 missions');
 
 /* core loop */
 { const s=E.createState({seed:1});
@@ -239,5 +239,113 @@ ok(E.MISSIONS.length===12,'12 missions');
   ok(back4.orders.length===0&&Math.abs(back4.money-(moneyPre+50))<0.01,
      'audit02: invalid reservation refunded',back4.money);
 }
+/* --- Lantern Lane expansion --- */
+ok(['bakery','toys','clothing'].every(id=>E.BIZ[id]&&E.BIZ[id].district===2),'lantern: 3 second-street shops');
+ok(['sourdough','muffin','cake','plush','boardgame','drone','scarf','hat','jacket']
+   .every(id=>E.PRODUCTS[id]&&E.BIZ[E.PRODUCTS[id].biz].products.includes(id)),'lantern: 9 new products wired to shops');
+ok(['sourdough','muffin','cake','plush','boardgame','drone','scarf','hat','jacket'].every(id=>E.PRODUCTS[id].price/E.PRODUCTS[id].cost<=4),'lantern: new margins sane (<=4x cost)');
+{ const s=E.createState({}); s.marquee=3;
+  ok(Object.keys(E.BIZ).every(id=>{s.biz[id].priceTier=2;return E.effectivePriceMult(s,s.biz[id])<=8;}),
+     'lantern: price multiplier <=8x every shop'); }
+{ const s=E.createState({seed:21}); s.money=30000;
+  ok(!E.buyPlot(s,'bakery').ok,'lantern: bakery locked before district unlock');
+  ok(!E.unlockDistrict(s).ok,'lantern: unlock needs 2 owned businesses');
+  E.buyPlot(s,'grocery'); E.buyPlot(s,'cafe');
+  const m0=s.money;
+  ok(E.unlockDistrict(s).ok&&s.district2&&s.money<m0,'lantern: unlock charges once');
+  const m1=s.money; ok(!E.unlockDistrict(s).ok&&s.money===m1,'lantern: unlock idempotent, no double charge');
+  ok(E.buyPlot(s,'bakery').ok&&E.buildBiz(s,'bakery').ok,'lantern: buy+build bakery after unlock'); }
+{ const s=E.createState({seed:7,mode:'sandbox'}); s.money=60000;
+  ok(s.district2,'lantern: sandbox lane open');
+  for(const id of Object.keys(E.BIZ)){ if(!s.biz[id].owned)E.buyPlot(s,id);
+    if(!s.biz[id].built)E.buildBiz(s,id); E.toggleOpen(s,id); }
+  for(const p of ['bread','coffee','parts','sourdough','cake','plush','drone','scarf','jacket'])E.placeOrder(s,p,20);
+  E.simulate(s,40);
+  for(const [id,ps] of Object.entries({grocery:['bread'],cafe:['coffee'],workshop:['parts'],
+      bakery:['sourdough','cake'],toys:['plush','drone'],clothing:['scarf','jacket']}))
+    for(const p of ps){ if(E.takeCrate(s,p,12).ok)E.stockShelf(s,id); }
+  for(const id of Object.keys(E.BIZ)){E.hire(s,'cashier',id);E.hire(s,'stocker',id);}
+  const u0=E.totalStockUnits(s); E.simulate(s,600);
+  ok(['bakery','toys','clothing'].every(id=>s.biz[id].served>0),
+     'lantern: new shops serve customers '+['bakery','toys','clothing'].map(id=>s.biz[id].served).join('/'));
+  ok(E.totalStockUnits(s)<=u0,'lantern: stock conserved across 6 shops');
+  ok(Object.values(s.biz).every(b=>Object.values(b.stock).every(v=>v>=0)),'lantern: no negative stock');
+  ok(s.customers.length<50,'lantern: no customer accumulation ('+s.customers.length+')');
+  ok((s.ambient||[]).length<=7,'lantern: ambient walkers bounded'); }
+{ const s=E.createState({seed:31,mode:'sandbox'}); s.money=60000;
+  for(const id of Object.keys(E.BIZ)){ if(!s.biz[id].owned)E.buyPlot(s,id);
+    if(!s.biz[id].built)E.buildBiz(s,id); E.toggleOpen(s,id);
+    E.BIZ[id].products.forEach(p=>s.biz[id].stock[p]=20); }
+  const seen=new Set(); let valid=true;
+  for(let i=0;i<80;i++){ const c=E.spawnCustomer(s); if(!c)break; seen.add(c.type);
+    if(!E.CUSTOMER_TYPES[c.type]||!(c.patience>0)||!c.name)valid=false; }
+  ok(valid&&seen.size>=4,'customers: typed spawns with names/patience ('+[...seen].join(',')+')');
+  E.simulate(s,240);
+  ok(s.customers.every(c=>c.basketQty<=E.CUSTOMER_TYPES[c.type].basket[1]),
+     'customers: baskets within type range'); }
+/* proximity auto-interact */
+{ const s=stocked(41); s.customers=[]; s.spawnT=999; s.wageT=999; s.proxT=0; s.biz.grocery.till=123; const m0=s.money;
+  s.player.x=E.BIZ.grocery.counter.x; s.player.y=E.BIZ.grocery.counter.y+40;
+  E.step(s,0.05);
+  ok(s.biz.grocery.till===0&&Math.abs(s.money-m0-123)<0.01,'proximity: walk near till auto-collects exact');
+  const m1=s.money; s.proxT=0; E.step(s,0.05); s.proxT=0; E.step(s,0.05);
+  ok(s.money===m1,'proximity: auto-collect idempotent (no double)');
+  ok(s.stats.autoCollected===123,'proximity: auto-collect tracked'); }
+{ const s=stocked(43); s.customers=[]; s.spawnT=999; s.proxT=0; s.warehouse.stock.bread=12; E.takeCrate(s,'bread',12);
+  const sp=E.shelfPoint('grocery','bread'); const before=s.biz.grocery.stock.bread;
+  s.player.x=sp.x; s.player.y=sp.y+60; E.step(s,0.05);
+  ok(!s.player.carry&&s.biz.grocery.stock.bread===before+12,'proximity: walk near shelf auto-stocks crate');
+  ok(s.stats.autoStocked===12,'proximity: auto-stock tracked'); }
+{ const s=E.createState({seed:44}); E.buyPlot(s,'grocery'); E.buildBiz(s,'grocery');
+  s.warehouse.stock.milk=9; s.player.x=E.WAREHOUSE.door.x; s.player.y=E.WAREHOUSE.door.y+30;
+  E.step(s,0.05);
+  ok(s.player.carry&&s.player.carry.prod==='milk'&&s.player.carry.qty===9,
+     'proximity: warehouse door auto-grabs most-needed crate'); }
+{ const s=stocked(45); s.customers=[]; s.spawnT=999; s.proxT=0; const c=E.spawnCustomer(s);
+  c.state='queue'; c.x=s.player.x+40; c.y=s.player.y; c.patience=30; c.greeted=false;
+  E.step(s,0.05);
+  ok(c.greeted&&c.patience>36,'proximity: walking past queue greets (+patience)');
+  const p0=c.patience; s.proxT=0; E.step(s,0.05);
+  ok(c.patience<=p0+0.01,'proximity: greet once only');
+  const r=E.serveCustomer(s,c.id);
+  ok(r.ok&&c.patience>p0+15&&s.stats.talks===1,'proximity: one-tap serve boosts patience');
+  ok(!E.serveCustomer(s,c.id).ok,'proximity: serve cooldown, no farm'); }
+{ const s=stocked(46); s.customers=[]; s.spawnT=999; s.proxT=0;
+  s.trucks.push({id:9999,orderId:0,reservationId:'ord-x',cost:0,x:s.player.x+60,y:s.player.y,
+    state:'unload',cargo:{prod:'bread',qty:5},timer:2.5,delivered:false});
+  E.step(s,0.05);
+  ok(s.trucks[0].timer<2.2,'proximity: standing by truck speeds unload');
+  ok(E.helpUnload(s).ok&&s.trucks[0].timer<1.2,'proximity: help-unload one tap');
+  const wh=s.warehouse.stock.bread; E.simulate(s,5);
+  ok(s.warehouse.stock.bread===wh+5,'proximity: helped delivery still atomic exactly once'); }
+{ const s=E.createState({});
+  ok(E.carrySpeedFactor(s)===1,'weight: empty hands full speed');
+  s.player.carry={prod:'bread',qty:4}; const f4=E.carrySpeedFactor(s);
+  s.player.carry.qty=12; const f12=E.carrySpeedFactor(s);
+  ok(f12<f4&&f4<1&&f12>=0.62,'weight: heavier crate slows avatar ('+f12.toFixed(2)+')'); }
+/* save migration: pre-expansion save shape never wipes */
+{ const s=stocked(51); E.hire(s,'cashier','grocery');
+  const raw=JSON.parse(JSON.stringify(E.serialize(s)));
+  delete raw.district2; delete raw.biz.bakery; delete raw.biz.toys; delete raw.biz.clothing;
+  delete raw.stats.talks; delete raw.ambient;
+  Object.keys(raw.warehouse.stock).forEach(k=>{ if(!['bread','milk','apples','coffee','pastry','tea','parts','gadget'].includes(k))delete raw.warehouse.stock[k]; });
+  const back=E.normalize(raw);
+  ok(back&&back.money===s.money&&back.biz.grocery.owned&&back.workers.length===1,
+     'migration: old save money/shops/staff preserved');
+  ok(back.district2===false&&back.biz.bakery&&!back.biz.bakery.owned&&back.stats.talks===0,
+     'migration: new district defaults locked, stats default');
+  back.district2=true; back.biz.bakery.owned=true; back.biz.bakery.built=true;
+  back.biz.bakery.stock.cake=7; back.warehouse.stock.drone=3;
+  const back2=E.normalize(JSON.parse(JSON.stringify(E.serialize(back))));
+  ok(back2.district2&&back2.biz.bakery.stock.cake===7&&back2.warehouse.stock.drone===3,
+     'migration: expansion save round-trips district+new stock'); }
+/* offline on new shop: consumes stock, capped */
+{ const s=E.createState({seed:52,mode:'sandbox'});
+  E.buyPlot(s,'bakery'); E.buildBiz(s,'bakery'); E.toggleOpen(s,'bakery');
+  s.biz.bakery.stock.cake=40; E.hire(s,'cashier','bakery');
+  const r=E.claimOffline(s,8*3600,200000000);
+  ok(r.seconds===7200&&s.biz.bakery.stock.cake<40,'offline: bakery sales consume real stock, 2h cap');
+  ok(r.net<=600,'offline: net bounded at 25% efficiency ('+r.net+')'); }
+
 console.log('\n'+pass+' PASS, '+fail+' FAIL');
 process.exit(fail?1:0);

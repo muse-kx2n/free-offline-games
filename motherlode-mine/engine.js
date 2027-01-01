@@ -1,7 +1,7 @@
 /* Motherlode Mine — Deep Mining World (Build 02, AI Council)
    Pure simulation engine: no DOM. Rendering/input live in game.js.
    Marker: deep-mining-world-1
-   World: side-view vertical mine. Surface camp + 3 depth zones.
+   World: side-view vertical mine. Surface camp + 4 depth zones (Abyssal Vault added; old saves migrate, never wiped).
    Roles: miner / hauler / operator (WK-03 WorkerRole definitions). */
 (function (global) {
   "use strict";
@@ -11,19 +11,29 @@
   var MARKER = "deep-mining-world-1";
   var SCHEMA = 1;
 
-  var WORLD = { w: 2600, h: 2520, surfaceY: 260, shaftX: 420 };
+  var WORLD = { w: 2600, h: 3180, surfaceY: 260, shaftX: 420 };
 
   var ORES = {
-    coal:      { name: "Coal",      price: 6,   hardness: 1.0, color: "#3a3f4a", glow: "#8b93a7", pickTier: 0 },
-    iron:      { name: "Iron",      price: 14,  hardness: 1.5, color: "#9a5a3c", glow: "#d98d5f", pickTier: 0 },
-    copper:    { name: "Copper",    price: 26,  hardness: 2.0, color: "#b87333", glow: "#4fd8c4", pickTier: 1 },
-    gold:      { name: "Gold",      price: 90,  hardness: 2.6, color: "#d4a017", glow: "#ffd94d", pickTier: 2 },
-    starmetal: { name: "Starmetal", price: 260, hardness: 3.4, color: "#7a5fd0", glow: "#c9a7ff", pickTier: 3 }
+    coal:      { name: "Coal",      price: 6,   hardness: 1.0, color: "#3a3f4a", glow: "#8b93a7", pickTier: 0, weight: 1.0 },
+    iron:      { name: "Iron",      price: 14,  hardness: 1.5, color: "#9a5a3c", glow: "#d98d5f", pickTier: 0, weight: 1.6 },
+    copper:    { name: "Copper",    price: 26,  hardness: 2.0, color: "#b87333", glow: "#4fd8c4", pickTier: 1, weight: 1.8 },
+    gold:      { name: "Gold",      price: 90,  hardness: 2.6, color: "#d4a017", glow: "#ffd94d", pickTier: 2, weight: 2.6 },
+    starmetal: { name: "Starmetal", price: 260, hardness: 3.4, color: "#7a5fd0", glow: "#c9a7ff", pickTier: 3, weight: 2.2 },
+    platinum:  { name: "Platinum",  price: 380, hardness: 4.0, color: "#c8d4e2", glow: "#eef6ff", pickTier: 3, weight: 3.0 },
+    moonstone: { name: "Moonstone", price: 560, hardness: 4.6, color: "#9fd8e8", glow: "#d8fbff", pickTier: 3, weight: 1.2 },
+    voidcrystal:{ name: "Void Crystal", price: 950, hardness: 5.4, color: "#3b145e", glow: "#e879ff", pickTier: 4, weight: 0.8 }
   };
   var ORE_IDS = Object.keys(ORES);
   // Grok Audit 01 retune: processing was too profitable (x3.2 stacking contracts).
   var CRUSH_MULT = 1.25;  // crushed ore value vs raw
   var INGOT_MULT = 1.7;   // ingot value vs raw (smelter eats crushed); processed net/min <=1.8x raw
+  var ASSAYED_MULT = 1.5; // assayer: raw precious ore -> certified (parallel branch)
+  var REFINED_MULT = 1.8; // refinery: ingots -> refined; HARD ceiling for any processed tier
+  var CUT_MULT = 1.8;     // gem cutter: crushed gems -> cut gems; same ceiling, never stacks
+  var PROCESSED_MULT_CAP = 1.8;
+  var GEM_ORES = ["starmetal", "moonstone", "voidcrystal"];
+  var MAGNET_R = 155;     // proximity auto-collect radius (pickups/piles only)
+  var COLLECT_RATE = 18;  // pile units/sec magnetised into the pack
   var OFFLINE_EFF = 0.18, OFFLINE_CAP_S = 2 * 3600; // target <=25% of active net
   var PRICE_MULT_CAP = 2.5; // effective sale-price multiplier ceiling (contracts included)
   var CLAIM_TTL = 60;       // orphaned node/pile reservations expire
@@ -37,24 +47,39 @@
     { id: "z2a", zone: 2, y: 1280, x0: 240, x1: 2450, name: "Copper Deep" },
     { id: "z2b", zone: 2, y: 1540, x0: 240, x1: 2300, name: "Copper Deep · Lower" },
     { id: "z3a", zone: 3, y: 1920, x0: 240, x1: 2480, name: "The Golden Dark" },
-    { id: "z3b", zone: 3, y: 2180, x0: 240, x1: 2350, name: "The Golden Dark · Heart" }
+    { id: "z3b", zone: 3, y: 2180, x0: 240, x1: 2350, name: "The Golden Dark · Heart" },
+    { id: "z4a", zone: 4, y: 2560, x0: 240, x1: 2480, name: "The Abyssal Vault" },
+    { id: "z4b", zone: 4, y: 2820, x0: 240, x1: 2350, name: "The Abyssal Vault · Deep" }
   ];
   var ZONES = [
     { id: 0, name: "Surface Camp", depth: 0 },
     { id: 1, name: "Shallow Galleries", depth: 38 },
     { id: 2, name: "Copper Deep", depth: 102 },
-    { id: 3, name: "The Golden Dark", depth: 166 }
+    { id: 3, name: "The Golden Dark", depth: 166 },
+    { id: 4, name: "The Abyssal Vault", depth: 238 }
   ];
   // Ladders connect floor pairs (within a zone, plus surface->z1). Deeper zones need the lift.
   var LADDERS = [
     { x: 700, a: "surface", b: "z1a" },
     { x: 1900, a: "z1a", b: "z1b" },
     { x: 2050, a: "z2a", b: "z2b" },
-    { x: 2100, a: "z3a", b: "z3b" }
+    { x: 2100, a: "z3a", b: "z3b" },
+    { x: 2150, a: "z4a", b: "z4b" }
   ];
-  var LIFT_STOPS = ["surface", "z1a", "z1b", "z2a", "z2b", "z3a", "z3b"];
+  var LIFT_STOPS = ["surface", "z1a", "z1b", "z2a", "z2b", "z3a", "z3b", "z4a", "z4b"];
   var CART_X = 560;          // cart station on every gallery floor
   var SELL_X = 1500, ANVIL_X = 1150, CRUSHER_X = 1750, SMELTER_X = 2050, BUNK_X = 900;
+  var REFINERY_X = 660, BOARD_X = 1020, ASSAYER_X = 1320, GEMCUTTER_X = 2380;
+  // Machine catalogue: capacity = ore-yard cap on each output bag; opex $/sec
+  // while running; every output tier is a single multiplier vs RAW (no stacking).
+  var MACHINES = {
+    crusher:   { name: "Crusher",    icon: "🪨", x: CRUSHER_X,   rate: 0.55, opex: 0.25, mult: CRUSH_MULT,   input: "stockpile", output: "crushed" },
+    assayer:   { name: "Assayer",    icon: "🔍", x: ASSAYER_X,   rate: 0.30, opex: 0.40, mult: ASSAYED_MULT, input: "stockpile", output: "assayed", preciousOnly: true },
+    smelter:   { name: "Smelter",    icon: "🔥", x: SMELTER_X,   rate: 0.34, opex: 0.50, mult: INGOT_MULT,   input: "crushed",   output: "ingots" },
+    refinery:  { name: "Refinery",   icon: "✨", x: REFINERY_X,  rate: 0.22, opex: 0.80, mult: REFINED_MULT, input: "ingots",    output: "refined", bestFirst: true },
+    gemcutter: { name: "Gem Cutter", icon: "💎", x: GEMCUTTER_X, rate: 0.18, opex: 0.60, mult: CUT_MULT,     input: "crushed",   output: "cutgems", gemsOnly: true, bestFirst: true }
+  };
+  var MACHINE_IDS = Object.keys(MACHINES);
 
   var ROLES = {
     miner:    { id: "miner",    name: "Miner",    wage: 30, hire: 500, cap: 8,  speed: 118, color: "#e8a33d", icon: "⛏️",
@@ -80,8 +105,12 @@
   var BUILDS = {
     crusher:  { name: "Crusher",       icon: "🪨", cost: 800,   desc: "Ore → crushed ore (×1.25 value). The bottleneck." },
     smelter:  { name: "Smelter",       icon: "🔥", cost: 2200,  desc: "Crushed → ingots (×1.7 raw value)." },
+    assayer:  { name: "Assayer",       icon: "🔍", cost: 6500,  desc: "Certifies raw precious ore (gold+) in parallel ×1.5. 0.30/s, $0.40/s running." },
+    refinery: { name: "Refinery",      icon: "✨", cost: 9500,  desc: "Ingots → refined ×1.8 raw (the processed ceiling). Best ingots first. 0.22/s, $0.80/s." },
+    gemcutter:{ name: "Gem Cutter",    icon: "💎", cost: 16000, desc: "Crushed starmetal/moonstone/void → cut gems ×1.8 raw. 0.18/s, $0.60/s." },
     lift2:    { name: "Lift to Copper Deep", icon: "🛗", cost: 2500, desc: "Unlocks depth zone 2: copper, gold traces, gas." },
     lift3:    { name: "Lift to the Golden Dark", icon: "🌌", cost: 12000, desc: "Unlocks depth zone 3: gold + starmetal, heat, cave-ins." },
+    lift4:    { name: "Lift to the Abyssal Vault", icon: "🕳️", cost: 38000, desc: "Requires the Golden Dark lift. Unlocks zone 4: platinum, moonstone, void crystal, void vents." },
     conveyor: { name: "Shaft Conveyor", icon: "🎢", cost: 6000, desc: "Cart ore trickles straight to the ore yard." },
     assay:    { name: "Assay Office",  icon: "🔍", cost: 1500, desc: "Prospecting reveals veins twice as far, richness exact." }
   };
@@ -106,7 +135,9 @@
     { id: "m9",  name: "Machine Tender",    text: "Hire an operator",              metric: "operators",   target: 1,    reward: 900 },
     { id: "m10", name: "The Golden Dark",   text: "Reach depth zone 3",            metric: "zone3",       target: 1,    reward: 2500 },
     { id: "m11", name: "Starmetal",         text: "Mine 5 starmetal",              metric: "starmetal",   target: 5,    reward: 4000 },
-    { id: "m12", name: "Motherlode Restored", text: "Earn $150,000 total",         metric: "earned",      target: 150000, reward: 15000 }
+    { id: "m12", name: "Motherlode Restored", text: "Earn $150,000 total",         metric: "earned",      target: 150000, reward: 15000 },
+    { id: "m13", name: "The Abyssal Vault",   text: "Reach depth zone 4",          metric: "zone4",       target: 1,    reward: 8000 },
+    { id: "m14", name: "Void Crystal",        text: "Mine 3 void crystal",         metric: "voidcrystal", target: 3,    reward: 12000 }
   ];
 
   function mulberry(seed) {
@@ -133,7 +164,8 @@
     var tables = {
       1: [["coal", 0.62], ["iron", 0.38]],
       2: [["copper", 0.5], ["iron", 0.3], ["coal", 0.12], ["gold", 0.08]],
-      3: [["gold", 0.45], ["copper", 0.3], ["starmetal", 0.25]]
+      3: [["gold", 0.45], ["copper", 0.3], ["starmetal", 0.25]],
+      4: [["platinum", 0.38], ["moonstone", 0.30], ["starmetal", 0.15], ["voidcrystal", 0.17]]
     };
     FLOORS.forEach(function (f) {
       if (f.zone === 0) return;
@@ -168,27 +200,40 @@
       money: 60, totalEarned: 0, ledger: [], ledgerSeq: 0,
       player: { x: 1000, y: WORLD.surfaceY, vx: 0, vy: 0, face: 1, floor: "surface", onGround: true,
                 bag: emptyBag(), pickWear: 0, swingT: 0, stunT: 0, climb: null, onLift: false },
-      nodes: genNodes(seed), piles: [], pileSeq: 0,
+      nodes: genNodes(seed), piles: [], pileSeq: 0, pickups: [], pickupSeq: 0,
       carts: carts,
       lift: { y: WORLD.surfaceY, targetY: WORLD.surfaceY, moving: false, riders: [] },
       stockpile: emptyBag(), crushed: emptyBag(), ingots: emptyBag(),
+      assayed: emptyBag(), refined: emptyBag(), cutgems: emptyBag(),
       upgrades: { pick: 0, backpack: 0, boots: 0, lamp: 0, cart: 0, bunk: 0, store: 0 },
-      builds: { crusher: false, smelter: false, lift2: false, lift3: false, conveyor: false, assay: false },
+      builds: { crusher: false, smelter: false, assayer: false, refinery: false, gemcutter: false, lift2: false, lift3: false, lift4: false, conveyor: false, assay: false },
       addons: { contracts: 0, goldenpick: 0, festival: 0 },
       workers: [], workerSeq: 0,
-      machines: { crusher: { progress: 0, stall: "not-built" }, smelter: { progress: 0, stall: "not-built" } },
+      machines: { crusher: { progress: 0, stall: "not-built" }, smelter: { progress: 0, stall: "not-built" },
+                  assayer: { progress: 0, stall: "not-built" }, refinery: { progress: 0, stall: "not-built" },
+                  gemcutter: { progress: 0, stall: "not-built" } },
       mission: 0, claimedMissions: [],
       stats: { minedByHand: 0, minedTotal: 0, soldUnits: 0, ingotsMade: 0, veinsFound: 0,
-               starmetal: 0, zone3Reached: 0, cartsSent: 0, migrated: 0, rubble: 0 },
+               starmetal: 0, zone3Reached: 0, cartsSent: 0, migrated: 0, rubble: 0,
+               collected: 0, zone4Reached: 0, voidcrystal: 0, assayedMade: 0, refinedMade: 0, cutMade: 0 },
       settings: { sfx: 0.8, amb: 0.5, shake: true, muted: false },
       sellMode: "best", resting: false, hazardT: 14, cavein: null, lastSeen: 0,
-      bailoutDebt: 0, bailoutReadyAt: 0, throttleT: 0, offlineClaim: null
+      bailoutDebt: 0, bailoutReadyAt: 0, throttleT: 0, offlineClaim: null, collectMsgT: 0
     };
   }
 
+  function bagWeight(b) {
+    var w = 0; ORE_IDS.forEach(function (id) { w += (b[id] || 0) * (ORES[id].weight || 1); });
+    return Math.round(w * 10) / 10;
+  }
   function derived(s) {
     var u = s.upgrades;
+    var weightKg = bagWeight(s.player.bag);
+    var bagCap0 = 10 + u.backpack * 8;
+    var speedMult = 1 - 0.25 * clamp(weightKg / (bagCap0 * 2.4), 0, 1); // full heavy pack: -25%
     return {
+      weightKg: weightKg, speedMult: speedMult,
+      effectiveSpeed: (175 + u.boots * 22) * speedMult,
       pickTier: u.pick,
       pickPower: (16 + u.pick * 11) * (s.addons.goldenpick ? 1.4 : 1),
       pickDurability: 220 + u.pick * 160,
@@ -205,14 +250,18 @@
       priceMultCapped: Math.pow(1.5, s.addons.contracts) > PRICE_MULT_CAP,
       wageMult: s.addons.festival ? 0.8 : 1,
       prospectRadius: s.builds.assay ? 620 : 320,
-      crusherRate: 0.55, smelterRate: 0.34, // units/sec at full staffing
-      crusherOpex: 0.25, smelterOpex: 0.5   // $/sec while running
+      crusherRate: MACHINES.crusher.rate, smelterRate: MACHINES.smelter.rate,
+      assayerRate: MACHINES.assayer.rate, refineryRate: MACHINES.refinery.rate, gemcutterRate: MACHINES.gemcutter.rate,
+      crusherOpex: MACHINES.crusher.opex, smelterOpex: MACHINES.smelter.opex,
+      assayerOpex: MACHINES.assayer.opex, refineryOpex: MACHINES.refinery.opex, gemcutterOpex: MACHINES.gemcutter.opex,
+      processedMultCap: PROCESSED_MULT_CAP
     };
   }
   function zoneUnlocked(s, zone) {
     if (zone <= 1) return true;
     if (zone === 2) return !!s.builds.lift2;
-    return !!s.builds.lift3;
+    if (zone === 3) return !!s.builds.lift3;
+    return !!s.builds.lift4;
   }
   function upgradeCost(s, key) {
     var d = UPGRADES[key]; if (!d || s.upgrades[key] >= d.max) return null;
@@ -263,7 +312,9 @@
   }
   function build(s, key) {
     var d = BUILDS[key];
-    if (!d || s.builds[key] || !spend(s, d.cost, "build:" + key)) return false;
+    if (!d || s.builds[key]) return false;
+    if (key === "lift4" && !s.builds.lift3) return false; // shaft extends in order
+    if (!spend(s, d.cost, "build:" + key)) return false;
     s.builds[key] = true; return true;
   }
   function buyAddon(s, key) {
@@ -338,6 +389,28 @@
     }
     return moved;
   }
+  // Tolerate pre-expansion states/saves: fill new fields, never wipe anything.
+  function ensureState(s) {
+    if (!s.pickups) s.pickups = [];
+    if (typeof s.pickupSeq !== "number") s.pickupSeq = s.pickups.length;
+    ["assayed", "refined", "cutgems"].forEach(function (k) { if (!s[k]) s[k] = emptyBag(); });
+    if (!s.machines) s.machines = {};
+    MACHINE_IDS.forEach(function (id) {
+      if (!s.machines[id]) s.machines[id] = { progress: 0, stall: "not-built" };
+    });
+    return s;
+  }
+  // Move up to maxUnits matching filter(oreId); bestFirst = priciest ore first.
+  function transferFiltered(src, dst, maxUnits, filter, bestFirst) {
+    var ids = ORE_IDS.filter(function (id) { return !filter || filter(id); });
+    if (bestFirst) ids.sort(function (a, b) { return ORES[b].price - ORES[a].price; });
+    var moved = 0, byOre = {};
+    for (var i = 0; i < ids.length && moved < maxUnits; i++) {
+      var id = ids[i], take = Math.min(src[id] || 0, maxUnits - moved);
+      if (take > 0) { src[id] -= take; dst[id] = (dst[id] || 0) + take; moved += take; byOre[id] = take; }
+    }
+    return { moved: moved, byOre: byOre };
+  }
   function dropPile(s, x, floor, bag) {
     var n = bagCount(bag);
     if (n <= 0) return null;
@@ -351,6 +424,98 @@
     s.piles.push(pile);
     return pile;
   }
+  /* Physical ore chunks: bounce, settle, then magnet-pop into the pack when
+     the avatar walks near. Conservation: a chunk is exactly 1 unit, counted
+     in s.pickups until the moment it lands in the backpack. */
+  function spawnPickups(s, ore, n, x, floor) {
+    ensureState(s);
+    var fy = floorById(floor).y, made = [];
+    for (var i = 0; i < n; i++) {
+      var seq = ++s.pickupSeq;
+      var pk = { id: seq, ore: ore, floor: floor,
+        x: x + ((seq * 37) % 41) - 20, y: fy - 46 - (seq % 3) * 8,
+        vx: (((seq * 53) % 121) - 60), vy: -120 - ((seq * 29) % 90),
+        rot: (seq % 628) / 100, vr: (((seq * 17) % 200) - 100) / 40, settled: false, t: 0 };
+      s.pickups.push(pk); made.push(pk);
+    }
+    if (s.pickups.length > 240) { // overflow settles into a pile, never vanishes
+      var spill = s.pickups.splice(0, s.pickups.length - 240), bag = emptyBag();
+      spill.forEach(function (pk) { bag[pk.ore]++; });
+      dropPile(s, spill[0].x, spill[0].floor, bag);
+    }
+    return made;
+  }
+  function tickPickups(s, dt, events) {
+    ensureState(s);
+    var p = s.player, d = derived(s);
+    s.collectMsgT = Math.max(0, (s.collectMsgT || 0) - dt);
+    var space = function () { return d.bagCap - bagCount(p.bag); };
+    // --- piles: walk near = magnet-collect (best ore first, satisfying rate)
+    s.collectAcc = Math.min(4, (s.collectAcc || 0) + COLLECT_RATE * dt);
+    var budget = Math.floor(s.collectAcc);
+    if (budget > 0 && space() > 0 && !p.onLift) {
+      var near = s.piles.filter(function (pl) {
+        return pl.floor === p.floor && Math.abs(pl.x - p.x) <= MAGNET_R && bagCount(pl.bag) > 0;
+      }).sort(function (a, b) { return Math.abs(a.x - p.x) - Math.abs(b.x - p.x); });
+      for (var i = 0; i < near.length && budget > 0 && space() > 0; i++) {
+        var take = Math.min(budget, space());
+        var res = transferFiltered(near[i].bag, p.bag, take, null, true);
+        if (res.moved > 0) {
+          budget -= res.moved; s.collectAcc -= res.moved;
+          s.stats.collected = (s.stats.collected || 0) + res.moved;
+          if (events) Object.keys(res.byOre).forEach(function (ore) {
+            events.push({ type: "collect", ore: ore, n: res.byOre[ore], x: near[i].x, floor: p.floor,
+                          weightKg: bagWeight(p.bag) });
+          });
+        }
+      }
+      s.piles = s.piles.filter(function (pl) { return bagCount(pl.bag) > 0; });
+    }
+    // --- chunks: gravity, bounce/settle, magnet flight, pop-collect
+    var kept = [];
+    for (var j = 0; j < s.pickups.length; j++) {
+      var pk = s.pickups[j], groundY = floorById(pk.floor).y - 9;
+      pk.t += dt;
+      var dx = p.x - pk.x, dy = (p.y - 38) - pk.y;
+      var distP = Math.sqrt(dx * dx + dy * dy);
+      var magnet = pk.floor === p.floor && !p.onLift && distP <= MAGNET_R + 25 && space() > 0;
+      if (magnet) {
+        var pull = 1500 * dt;
+        pk.vx += (dx / Math.max(1, distP)) * pull;
+        pk.vy += (dy / Math.max(1, distP)) * pull;
+        pk.vx *= 0.86; pk.vy *= 0.86; pk.settled = false;
+        if (distP < 36) {
+          p.bag[pk.ore]++; s.stats.collected = (s.stats.collected || 0) + 1;
+          if (events) events.push({ type: "collect", ore: pk.ore, n: 1, x: pk.x, floor: pk.floor,
+                                     chunk: true, weightKg: bagWeight(p.bag) });
+          continue; // collected: unit now in backpack, chunk gone
+        }
+      } else if (!pk.settled) {
+        pk.vy += 920 * dt;
+      }
+      pk.x += pk.vx * dt; pk.y += pk.vy * dt; pk.rot += pk.vr * dt;
+      if (pk.y >= groundY) {
+        pk.y = groundY;
+        if (Math.abs(pk.vy) > 130) { pk.vy = -pk.vy * 0.42; pk.vx *= 0.72; pk.vr *= 0.6; }
+        else { pk.vy = 0; pk.vx *= Math.max(0, 1 - 9 * dt); pk.vr *= Math.max(0, 1 - 9 * dt);
+               if (Math.abs(pk.vx) < 6) { pk.vx = 0; pk.settled = true; } }
+      }
+      pk.x = clamp(pk.x, floorById(pk.floor).x0 + 16, floorById(pk.floor).x1 - 16);
+      if (pk.settled && pk.t > 5) {
+        // unclaimed chunks settle into a pile haulers can work (no unit loss)
+        var pb = emptyBag(); pb[pk.ore] = 1; dropPile(s, pk.x, pk.floor, pb);
+        continue;
+      }
+      kept.push(pk);
+    }
+    s.pickups = kept;
+    // pack-full feedback (throttled) when standing on loot you cannot take
+    if (space() <= 0 && s.collectMsgT <= 0 && !p.onLift) {
+      var lootNear = s.piles.some(function (pl) { return pl.floor === p.floor && Math.abs(pl.x - p.x) <= MAGNET_R; }) ||
+        s.pickups.some(function (pk2) { return pk2.floor === p.floor && Math.abs(pk2.x - p.x) <= MAGNET_R; });
+      if (lootNear) { s.collectMsgT = 4; if (events) events.push({ type: "bag-full" }); }
+    }
+  }
 
   /* ---------- mining ---------- */
   function strikeNode(s, node, power, events, byHand) {
@@ -362,6 +527,7 @@
       s.stats.minedTotal++;
       if (byHand) s.stats.minedByHand++;
       if (node.ore === "starmetal") s.stats.starmetal++;
+      if (node.ore === "voidcrystal") s.stats.voidcrystal = (s.stats.voidcrystal || 0) + 1;
     }
     if (node.amount <= 0) { node.amount = 0; node.respawnT = 240; node.claimedBy = null; }
     if (got > 0 && events) events.push({ type: "ore", ore: node.ore, n: got, x: node.x, floor: node.floor });
@@ -405,16 +571,26 @@
     s.stats.soldUnits += units;
     return earn(s, value, events, x, y, null, reason || "sale");
   }
+  var SELL_TIERS = [
+    ["refined", REFINED_MULT], ["cutgems", CUT_MULT], ["ingots", INGOT_MULT],
+    ["assayed", ASSAYED_MULT], ["crushed", CRUSH_MULT], ["stockpile", 1]
+  ];
   function sellStock(s, which, events) {
+    ensureState(s);
     var y = WORLD.surfaceY;
-    if (which === "raw") return sellBag(s, s.stockpile, 1, events, SELL_X, y, "sale:raw");
-    if (which === "crushed") return sellBag(s, s.crushed, CRUSH_MULT, events, SELL_X, y, "sale:crushed");
-    if (which === "ingots") return sellBag(s, s.ingots, INGOT_MULT, events, SELL_X, y, "sale:ingots");
-    // best: ingots first, then crushed, then raw — one call sells everything sellable
+    var tier = { raw: "stockpile", crushed: "crushed", ingots: "ingots",
+                 assayed: "assayed", refined: "refined", cutgems: "cutgems" }[which];
+    if (tier) {
+      var mult = SELL_TIERS.filter(function (t) { return t[0] === tier; })[0][1];
+      return sellBag(s, s[tier], mult, events, SELL_X, y, "sale:" + tier);
+    }
+    // premium: only the top tiers; best: everything sellable, priciest first.
+    // sellBag zeroes the bag before paying, so a repeat call pays 0 (no dupes).
     var total = 0;
-    total += sellBag(s, s.ingots, INGOT_MULT, events, SELL_X, y, "sale:ingots");
-    total += sellBag(s, s.crushed, CRUSH_MULT, events, SELL_X, y, "sale:crushed");
-    total += sellBag(s, s.stockpile, 1, events, SELL_X, y, "sale:raw");
+    SELL_TIERS.forEach(function (t) {
+      if (which === "premium" && t[1] < ASSAYED_MULT) return;
+      total += sellBag(s, s[t[0]], t[1], events, SELL_X, y, "sale:" + t[0]);
+    });
     return total;
   }
   function operatorStaffed(s) {
@@ -437,43 +613,59 @@
     var netPerMin = extraPerMin * uplift - ROLES.operator.wage;
     return netPerMin > 0 ? ROLES.operator.hire / netPerMin : Infinity;
   }
+  function machineInputCount(s, id) {
+    var m = MACHINES[id], bag = s[m.input];
+    if (m.gemsOnly) return GEM_ORES.reduce(function (a, o) { return a + (bag[o] || 0); }, 0);
+    if (m.preciousOnly) return ORE_IDS.reduce(function (a, o) {
+      return a + (ORES[o].price >= 90 ? (bag[o] || 0) : 0); }, 0);
+    return bagCount(bag);
+  }
   function machineStatus(s) {
-    var staffed = operatorStaffed(s);
-    function st(built, input, outputCap, outCount) {
-      if (!built) return "not-built";
-      if (s.resting) return "paused-no-funds";
-      if (bagCount(input) <= 0) return "no-input";
-      if (outCount >= outputCap) return "output-full";
-      return staffed ? "running" : "running-slow";
-    }
-    var d = derived(s);
-    return {
-      crusher: st(s.builds.crusher, s.stockpile, d.storeCap, bagCount(s.crushed)),
-      smelter: st(s.builds.smelter, s.crushed, d.storeCap, bagCount(s.ingots)),
-      staffed: staffed
-    };
+    ensureState(s);
+    var staffed = operatorStaffed(s), d = derived(s), out = { staffed: staffed };
+    MACHINE_IDS.forEach(function (id) {
+      var m = MACHINES[id];
+      if (!s.builds[id]) out[id] = "not-built";
+      else if (s.resting) out[id] = "paused-no-funds";
+      else if (machineInputCount(s, id) <= 0) out[id] = "no-input";
+      else if (bagCount(s[m.output]) >= d.storeCap) out[id] = "output-full";
+      else out[id] = staffed ? "running" : "running-slow";
+    });
+    return out;
   }
   function tickMachines(s, dt, events) {
+    ensureState(s);
     var d = derived(s), status = machineStatus(s);
-    s.machines.crusher.stall = status.crusher;
-    s.machines.smelter.stall = status.smelter;
     var rateMult = UNSTAFFED_RATE + (1 - UNSTAFFED_RATE) * staffFactor(s);
-    function run(machine, input, output, rate, opex, onUnit) {
+    // Order matters: gem cutter claims crushed gems before the smelter;
+    // crusher (cheap ore first) leaves precious raw for the assayer.
+    ["crusher", "gemcutter", "smelter", "assayer", "refinery"].forEach(function (id) {
+      var m = MACHINES[id], machine = s.machines[id];
+      machine.stall = status[id];
       if (machine.stall !== "running" && machine.stall !== "running-slow") { machine.progress = 0; return; }
-      if (s.money < opex * dt) { machine.stall = "paused-no-funds"; return; }
-      s.money -= opex * dt;
-      machine.progress += rate * rateMult * dt;
+      if (s.money < m.opex * dt) { machine.stall = "paused-no-funds"; return; }
+      s.money -= m.opex * dt;
+      machine.progress += m.rate * rateMult * dt;
+      var filter = m.gemsOnly ? function (o) { return GEM_ORES.indexOf(o) >= 0; }
+                 : m.preciousOnly ? function (o) { return ORES[o].price >= 90; } : null;
       while (machine.progress >= 1) {
         machine.progress -= 1;
-        var moved = transferBag(input, output, 1);
-        if (moved === 0) { machine.progress = 0; break; }
-        if (onUnit) onUnit();
+        if (bagCount(s[m.output]) >= d.storeCap) { machine.progress = 0; machine.stall = "output-full"; break; }
+        var res = transferFiltered(s[m.input], s[m.output], 1, filter, !!m.bestFirst);
+        if (res.moved === 0) { machine.progress = 0; break; }
+        if (id === "smelter") {
+          s.stats.ingotsMade++;
+          if (events && s.stats.ingotsMade % 5 === 0) events.push({ type: "ingot", x: SMELTER_X, y: WORLD.surfaceY });
+        } else if (id === "refinery") {
+          s.stats.refinedMade = (s.stats.refinedMade || 0) + 1;
+          if (events && s.stats.refinedMade % 5 === 0) events.push({ type: "refined", x: REFINERY_X, y: WORLD.surfaceY });
+        } else if (id === "gemcutter") {
+          s.stats.cutMade = (s.stats.cutMade || 0) + 1;
+          if (events) events.push({ type: "cutgem", ore: Object.keys(res.byOre)[0], x: GEMCUTTER_X, y: WORLD.surfaceY });
+        } else if (id === "assayer") {
+          s.stats.assayedMade = (s.stats.assayedMade || 0) + 1;
+        }
       }
-    }
-    run(s.machines.crusher, s.stockpile, s.crushed, d.crusherRate, d.crusherOpex, null);
-    run(s.machines.smelter, s.crushed, s.ingots, d.smelterRate, d.smelterOpex, function () {
-      s.stats.ingotsMade++;
-      if (events && s.stats.ingotsMade % 5 === 0) events.push({ type: "ingot", x: SMELTER_X, y: WORLD.surfaceY });
     });
   }
 
@@ -591,11 +783,19 @@
   function emergencySell(s, events) {
     var proceeds = 0;
     proceeds += sellBag(s, s.player.bag, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale");
+    ensureState(s);
+    proceeds += sellBag(s, s.refined, REFINED_MULT, events, SELL_X, WORLD.surfaceY, "emergency-sale");
+    proceeds += sellBag(s, s.cutgems, CUT_MULT, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     proceeds += sellBag(s, s.ingots, INGOT_MULT, events, SELL_X, WORLD.surfaceY, "emergency-sale");
+    proceeds += sellBag(s, s.assayed, ASSAYED_MULT, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     proceeds += sellBag(s, s.crushed, CRUSH_MULT, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     proceeds += sellBag(s, s.stockpile, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     s.piles.slice().forEach(function (p) { proceeds += sellBag(s, p.bag, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale"); });
     s.piles = s.piles.filter(function (p) { return bagCount(p.bag) > 0; });
+    var pickupBag = emptyBag();
+    (s.pickups || []).forEach(function (pk) { pickupBag[pk.ore]++; });
+    s.pickups = [];
+    proceeds += sellBag(s, pickupBag, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     Object.keys(s.carts).forEach(function (fid) {
       proceeds += sellBag(s, s.carts[fid].cargo, 1, events, SELL_X, WORLD.surfaceY, "emergency-sale");
     });
@@ -794,8 +994,10 @@
     if (w.state === "wait") { w.waitT -= dt; if (w.waitT <= 0) setState(w, bagCount(w.bag) > 0 ? "deposit" : "idle"); }
   }
   function tickOperator(s, w, dt) {
-    var targetX = s.builds.smelter ? (SMELTER_X + CRUSHER_X) / 2 : CRUSHER_X;
-    if (!s.builds.crusher && !s.builds.smelter) {
+    var built = MACHINE_IDS.filter(function (id) { return s.builds[id]; });
+    var targetX = built.length
+      ? built.reduce(function (a, id) { return a + MACHINES[id].x; }, 0) / built.length : CRUSHER_X;
+    if (!built.length) {
       if (moveWorker(s, w, BUNK_X, "surface", dt)) setState(w, "wait");
       w.waitT = 2; return;
     }
@@ -843,28 +1045,57 @@
     });
     return best;
   }
+  function nearestCrew(s) {
+    var p = s.player, best = null, bestD = 95;
+    s.workers.forEach(function (w) {
+      if (w.floor !== p.floor) return;
+      var d = Math.abs(w.x - p.x);
+      if (d < bestD) { bestD = d; best = w; }
+    });
+    return best;
+  }
   function contextAction(s) {
+    ensureState(s);
     var p = s.player, d = derived(s);
-    if (p.onLift) return { id: "lift", label: "🛗 RIDE" };
+    if (p.onLift) return { id: "lift", label: "\uD83D\uDED7 RIDE" };
     if (p.floor === "surface") {
-      if (Math.abs(p.x - SELL_X) < 130) return { id: "sell", label: "💰 SELL" };
-      if (Math.abs(p.x - ANVIL_X) < 110 && p.pickWear > 0) return { id: "repair", label: "🔨 REPAIR" };
-      if (Math.abs(p.x - WORLD.shaftX) < 90) return { id: "lift-call", label: "🛗 LIFT" };
-    } else {
-      var cart = s.carts[p.floor];
-      if (cart && cart.state === "loading" && Math.abs(p.x - CART_X) < 130) {
-        if (bagCount(p.bag) > 0) return { id: "deposit", label: "🛒 LOAD CART" };
-        if (bagCount(cart.cargo) > 0) return { id: "send-cart", label: "🚀 SEND CART" };
-      }
-      if (Math.abs(p.x - WORLD.shaftX) < 90 && zoneUnlocked(s, floorById(p.floor).zone)) return { id: "lift-call", label: "🛗 LIFT" };
-      var node = nearestNode(s, p.x, p.floor, 95, {});
-      if (node) {
-        if (ORES[node.ore].pickTier > d.pickTier) return { id: "too-hard", label: "🪨 TOO HARD", node: node };
-        return { id: "mine", label: "⛏️ MINE", node: node };
-      }
-      return { id: "prospect", label: "🔍 PROSPECT" };
+      // One-tap prompt = nearest station; walking near never auto-sells/runs
+      // anything (auto-collect is for dropped pickups/piles only).
+      var cands = [
+        { id: "sell", label: "\uD83D\uDCB0 SELL", x: SELL_X, r: 130 },
+        { id: "board", label: "\uD83D\uDCCB BOARD", x: BOARD_X, r: 85 },
+        { id: "lift-call", label: "\uD83D\uDED7 LIFT", x: WORLD.shaftX, r: 90 }
+      ];
+      if (p.pickWear > 0) cands.push({ id: "repair", label: "\uD83D\uDD28 REPAIR", x: ANVIL_X, r: 110 });
+      MACHINE_IDS.forEach(function (id) {
+        cands.push({ id: "machine", machine: id,
+                     label: MACHINES[id].icon + " " + MACHINES[id].name.toUpperCase(),
+                     x: MACHINES[id].x, r: 105 });
+      });
+      var best = null, bestD = Infinity;
+      cands.forEach(function (c) {
+        var dist = Math.abs(p.x - c.x);
+        if (dist < c.r && dist < bestD) { bestD = dist; best = c; }
+      });
+      if (best) return best;
+      var crew = nearestCrew(s);
+      if (crew) return { id: "crew", label: "\uD83D\uDC4B " + crew.name.toUpperCase(), worker: crew };
+      return { id: "none", label: "\u26CF\uFE0F MINE" };
     }
-    return { id: "none", label: "⛏️ MINE" };
+    var cart = s.carts[p.floor];
+    if (cart && cart.state === "loading" && Math.abs(p.x - CART_X) < 130) {
+      if (bagCount(p.bag) > 0) return { id: "deposit", label: "\uD83D\uDED2 LOAD CART" };
+      if (bagCount(cart.cargo) > 0) return { id: "send-cart", label: "\uD83D\uDE80 SEND CART" };
+    }
+    if (Math.abs(p.x - WORLD.shaftX) < 90 && zoneUnlocked(s, floorById(p.floor).zone)) return { id: "lift-call", label: "\uD83D\uDED7 LIFT" };
+    var node = nearestNode(s, p.x, p.floor, 95, {});
+    if (node) {
+      if (ORES[node.ore].pickTier > d.pickTier) return { id: "too-hard", label: "\uD83E\uDEA8 TOO HARD", node: node };
+      return { id: "mine", label: "\u26CF\uFE0F MINE", node: node };
+    }
+    var crew2 = nearestCrew(s);
+    if (crew2) return { id: "crew", label: "\uD83D\uDC4B " + crew2.name.toUpperCase(), worker: crew2 };
+    return { id: "prospect", label: "\uD83D\uDD0D PROSPECT" };
   }
   function doAction(s, events) {
     var p = s.player, d = derived(s), act = contextAction(s);
@@ -880,11 +1111,12 @@
       var space = d.bagCap - before, kept = Math.min(got, space);
       p.bag[act.node.ore] += kept;
       if (got > kept) {
-        var spill = emptyBag(); spill[act.node.ore] = got - kept;
-        dropPile(s, p.x + 40 * p.face, p.floor, spill);
+        // overflow pops out as physical chunks that bounce/settle by your feet
+        spawnPickups(s, act.node.ore, got - kept, p.x + 40 * p.face, p.floor);
         if (events) events.push({ type: "bag-full" });
       }
-      if (events) events.push({ type: "strike", ore: act.node.ore, x: act.node.x, floor: p.floor, worn: worn });
+      if (events) events.push({ type: "strike", ore: act.node.ore, x: act.node.x, floor: p.floor,
+                                 worn: worn, rich: ORES[act.node.ore].price >= 260, got: got });
     } else if (act.id === "prospect") {
       var found = discoverNear(s, p.x, p.floor, d.prospectRadius, events);
       if (events) events.push({ type: "prospect", n: found, x: p.x, floor: p.floor });
@@ -916,6 +1148,15 @@
       var next = stops.filter(function (y) { return y > s.lift.y + 5; })[0];
       s.lift.targetY = next !== undefined ? next : stops[0];
       if (events) events.push({ type: "lift-ride" });
+    } else if (act.id === "machine") {
+      var ms = machineStatus(s);
+      if (events) events.push({ type: "machine", machine: act.machine, stall: ms[act.machine],
+                                 built: !!s.builds[act.machine], x: MACHINES[act.machine].x, y: WORLD.surfaceY });
+    } else if (act.id === "board") {
+      if (events) events.push({ type: "board", x: BOARD_X, y: WORLD.surfaceY });
+    } else if (act.id === "crew" && act.worker) {
+      if (events) events.push({ type: "crew-talk", name: act.worker.name, role: act.worker.role,
+                                 status: workerStatus(act.worker), x: act.worker.x, floor: act.worker.floor });
     } else if (act.id === "too-hard") {
       if (events) events.push({ type: "too-hard", ore: act.node.ore });
     }
@@ -954,7 +1195,7 @@
     if (p.climb) {
       var top = floorById(p.climb.a), bot = floorById(p.climb.b);
       p.x += (p.climb.x - p.x) * Math.min(1, dt * 8);
-      p.y += my * d.climbSpeed * dt;
+      p.y += my * d.climbSpeed * (0.8 + 0.2 * d.speedMult) * dt;
       p.y = clamp(p.y, Math.min(top.y, bot.y), Math.max(top.y, bot.y));
       if (p.y <= Math.min(top.y, bot.y) + 2 && my <= 0) { p.floor = top.y < bot.y ? top.id : bot.id; p.y = floorById(p.floor).y; p.climb = null; }
       else if (p.y >= Math.max(top.y, bot.y) - 2 && my >= 0) { p.floor = top.y > bot.y ? top.id : bot.id; p.y = floorById(p.floor).y; p.climb = null; }
@@ -962,9 +1203,10 @@
       return;
     }
 
-    var gasSlow = (floorById(p.floor).zone === 2 && gasAt(s, p.x, p.floor)) ? 0.55 : 1;
+    var zoneHere = floorById(p.floor).zone;
+    var gasSlow = (zoneHere >= 2 && gasAt(s, p.x, p.floor)) ? (zoneHere === 4 ? 0.6 : 0.55) : 1;
     if (mx !== 0) p.face = mx > 0 ? 1 : -1;
-    p.x = clamp(p.x + mx * d.speed * gasSlow * dt, 70, WORLD.w - 70);
+    p.x = clamp(p.x + mx * d.effectiveSpeed * gasSlow * dt, 70, WORLD.w - 70);
     // gravity to current floor
     var f2 = floorById(p.floor);
     p.x = clamp(p.x, f2.x0 + 10, f2.x1 - 10);
@@ -973,11 +1215,13 @@
     // auto-discover veins you walk past
     discoverNear(s, p.x, p.floor, 170, events);
     if (floorById(p.floor).zone === 3) s.stats.zone3Reached = 1;
+    if (floorById(p.floor).zone === 4) { s.stats.zone3Reached = 1; s.stats.zone4Reached = 1; }
   }
   function gasAt(s, x, floor) {
-    // deterministic gas pockets in zone 2 that drift slowly
-    if (floorById(floor).zone !== 2) return false;
-    var phase = Math.sin(s.time * 0.05 + x * 0.004);
+    // deterministic drifting pockets: gas in zone 2, void vents in zone 4
+    var zone = floorById(floor).zone;
+    if (zone !== 2 && zone !== 4) return false;
+    var phase = Math.sin(s.time * (zone === 4 ? 0.07 : 0.05) + x * 0.004 + (zone === 4 ? 2.1 : 0));
     return phase > 0.82;
   }
 
@@ -989,8 +1233,8 @@
       if (s.hazardT <= 0) {
         s.hazardT = 26 + (s.time % 17);
         if (zoneUnlocked(s, 3)) {
-          var floors = ["z3a", "z3b"];
-          var fl = floors[Math.floor(s.time) % 2];
+          var floors = zoneUnlocked(s, 4) ? ["z3a", "z3b", "z4a", "z4b"] : ["z3a", "z3b"];
+          var fl = floors[Math.floor(s.time) % floors.length];
           s.cavein = { floor: fl, x: 700 + ((s.time * 137) % 1400), phase: "warn", t: 2.4 };
           if (events) events.push({ type: "cavein-warn", floor: fl, x: s.cavein.x });
         }
@@ -1015,9 +1259,11 @@
         }
       });
     } else if (c.phase === "fall" && c.t <= 0) {
-      // rubble pile can contain a little gold: hazard -> opportunity
-      var bag = emptyBag(); bag.gold = 2; s.stats.rubble = (s.stats.rubble || 0) + 2;
-      dropPile(s, c.x, c.floor, bag);
+      // rubble chunks contain a little treasure: hazard -> opportunity.
+      // Walk near and they magnet-pop into your pack like any dropped ore.
+      var ore = floorById(c.floor).zone === 4 ? "moonstone" : "gold";
+      s.stats.rubble = (s.stats.rubble || 0) + 2;
+      spawnPickups(s, ore, 2, c.x, c.floor);
       s.cavein = null;
     }
   }
@@ -1033,6 +1279,8 @@
       case "veinsFound": return s.stats.veinsFound;
       case "ingots": return s.stats.ingotsMade;
       case "zone3": return s.stats.zone3Reached;
+      case "zone4": return s.stats.zone4Reached || 0;
+      case "voidcrystal": return s.stats.voidcrystal || 0;
       case "starmetal": return s.stats.starmetal;
       default: return 0;
     }
@@ -1063,7 +1311,9 @@
     if (!s.workers.some(function (w) { return w.role === "hauler"; }))
       return { text: "🛒 Hire a hauler — miners drop piles, haulers load carts", floor: "surface", x: BUNK_X };
     if (!s.builds.smelter) return { text: "🔥 Build the smelter — ingots sell for ×1.7", floor: "surface", x: SMELTER_X };
-    if (!s.builds.lift3) return { text: "🌌 The Golden Dark waits below — gold and starmetal", floor: "surface", x: WORLD.shaftX };
+    if (!s.builds.lift3) return { text: "\uD83C\uDF0C The Golden Dark waits below \u2014 gold and starmetal", floor: "surface", x: WORLD.shaftX };
+    if (!s.builds.lift4) return { text: "\uD83D\uDD73\uFE0F The Abyssal Vault: platinum, moonstone, void crystal \u2014 build the deep lift", floor: "surface", x: WORLD.shaftX };
+    if (!s.stats.zone4Reached) return { text: "\uD83D\uDD73\uFE0F Ride the lift down to the Abyssal Vault (void vents slow you)", floor: "z4a", x: WORLD.shaftX };
     var m = MISSIONS[s.mission];
     if (m) return { text: "🏆 " + m.name + ": " + m.text, floor: p.floor, x: p.x };
     return { text: "👑 Motherlode restored. Keep the empire digging.", floor: p.floor, x: p.x };
@@ -1078,6 +1328,7 @@
     // resting: treasury empty with crew -> crew rests until sale / emergency bail-out
     if (s.workers.length && s.money <= 0.01 && s.throttleT <= 0) s.resting = true;
     tickPlayer(s, dt, input, events);
+    tickPickups(s, dt, events); // proximity auto-collect: pickups/piles only
     tickWorkers(s, dt, events);
     tickCarts(s, dt, events);
     tickLift(s, dt);
@@ -1113,15 +1364,20 @@
       .reduce(function (a, w) { return a + workerEfficiency(w); }, 0) / miners : 1;
     var mineRate = miners * 5.2 * minerEff;            // units/min
     var haulRate = haulers > 0 ? haulers * 16 : miners * 3; // transport bottleneck
-    var processMult = s.builds.smelter ? INGOT_MULT : (s.builds.crusher ? CRUSH_MULT : 1);
+    var processMult = Math.min(PROCESSED_MULT_CAP, Math.max(1,
+      s.builds.refinery || s.builds.gemcutter ? REFINED_MULT : 1,
+      s.builds.smelter ? INGOT_MULT : 1, s.builds.assayer ? ASSAYED_MULT : 1,
+      s.builds.crusher ? CRUSH_MULT : 1));
     var opEff = 0;
     s.workers.forEach(function (w) { if (w.role === "operator") opEff = Math.max(opEff, workerEfficiency(w)); });
     var machineRate = (s.builds.crusher
-      ? d.crusherRate * 60 * (UNSTAFFED_RATE + (1 - UNSTAFFED_RATE) * opEff) : Infinity);
+      ? d.crusherRate * 60 * (UNSTAFFED_RATE + (1 - UNSTAFFED_RATE) * opEff)
+      : (s.builds.assayer ? d.assayerRate * 60 * (UNSTAFFED_RATE + (1 - UNSTAFFED_RATE) * opEff) : Infinity));
     var unitsPerMin = Math.min(mineRate, haulRate, machineRate);
     var grossPerMin = unitsPerMin * bestPrice * processMult * d.priceMult;
     var wagesPerMin = wagePerMin(s);
-    var opexPerMin = ((s.builds.crusher ? d.crusherOpex : 0) + (s.builds.smelter ? d.smelterOpex : 0)) * 60;
+    var opexPerMin = MACHINE_IDS.reduce(function (a, id) {
+      return a + (s.builds[id] ? MACHINES[id].opex : 0); }, 0) * 60;
     var netPerMin = Math.max(0, grossPerMin - wagesPerMin - opexPerMin);
     var amount = Math.floor(netPerMin * (capped / 60) * OFFLINE_EFF);
     return { amount: amount, seconds: capped, gross: Math.floor(grossPerMin * capped / 60 * OFFLINE_EFF),
@@ -1137,6 +1393,9 @@
       money: Math.round(s.money), totalEarned: Math.round(s.totalEarned),
       player: { x: Math.round(s.player.x), floor: s.player.floor, bag: s.player.bag, pickWear: s.player.pickWear },
       stockpile: s.stockpile, crushed: s.crushed, ingots: s.ingots,
+      assayed: s.assayed || emptyBag(), refined: s.refined || emptyBag(), cutgems: s.cutgems || emptyBag(),
+      pickups: (s.pickups || []).slice(0, 240).map(function (pk) {
+        return { ore: pk.ore, x: Math.round(pk.x), y: Math.round(pk.y), floor: pk.floor }; }),
       upgrades: s.upgrades, builds: s.builds, addons: s.addons,
       workers: s.workers.map(function (w) { return { role: w.role, name: w.name, bag: w.bag, age: Math.round(w.age || 0) }; }),
       piles: s.piles.slice(0, 120).map(function (p) { return { x: Math.round(p.x), floor: p.floor, bag: p.bag }; }),
@@ -1171,15 +1430,23 @@
     if (o.player) {
       s.player.x = clamp(o.player.x || 1000, 70, WORLD.w - 70);
       s.player.floor = floorById(o.player.floor) ? o.player.floor : "surface";
-      if (!zoneUnlocked(s, floorById(s.player.floor).zone) && !(o.builds && (o.builds.lift2 || o.builds.lift3)))
-        s.player.floor = "surface";
       s.player.y = floorById(s.player.floor).y;
       s.player.bag = cleanBag(o.player.bag);
       s.player.pickWear = o.player.pickWear || 0;
     }
     s.stockpile = cleanBag(o.stockpile); s.crushed = cleanBag(o.crushed); s.ingots = cleanBag(o.ingots);
+    s.assayed = cleanBag(o.assayed); s.refined = cleanBag(o.refined); s.cutgems = cleanBag(o.cutgems);
+    (o.pickups || []).slice(0, 240).forEach(function (po) {
+      if (!ORES[po.ore] || !floorById(po.floor)) return;
+      s.pickups.push({ id: ++s.pickupSeq, ore: po.ore, floor: po.floor,
+        x: clamp(po.x || 1000, 70, WORLD.w - 70), y: floorById(po.floor).y - 9,
+        vx: 0, vy: 0, rot: 0, vr: 0, settled: true, t: 0 });
+    });
     Object.keys(s.upgrades).forEach(function (k) { s.upgrades[k] = clamp((o.upgrades || {})[k] || 0, 0, UPGRADES[k].max); });
     Object.keys(s.builds).forEach(function (k) { s.builds[k] = !!(o.builds || {})[k]; });
+    if (!zoneUnlocked(s, floorById(s.player.floor).zone)) {
+      s.player.floor = "surface"; s.player.y = WORLD.surfaceY;
+    }
     Object.keys(s.addons).forEach(function (k) { s.addons[k] = clamp((o.addons || {})[k] || 0, 0, ADDONS[k].max); });
     (o.workers || []).slice(0, 40).forEach(function (wo) {
       if (!ROLES[wo.role]) return;
@@ -1256,7 +1523,12 @@
     ROLES: ROLES, ROLE_IDS: ROLE_IDS, UPGRADES: UPGRADES, BUILDS: BUILDS, ADDONS: ADDONS,
     MISSIONS: MISSIONS, CART_X: CART_X, SELL_X: SELL_X, ANVIL_X: ANVIL_X,
     CRUSHER_X: CRUSHER_X, SMELTER_X: SMELTER_X, BUNK_X: BUNK_X,
-    CRUSH_MULT: CRUSH_MULT, INGOT_MULT: INGOT_MULT, OFFLINE_EFF: OFFLINE_EFF,
+    REFINERY_X: REFINERY_X, ASSAYER_X: ASSAYER_X, GEMCUTTER_X: GEMCUTTER_X, BOARD_X: BOARD_X,
+    MACHINES: MACHINES, MACHINE_IDS: MACHINE_IDS, GEM_ORES: GEM_ORES,
+    MAGNET_R: MAGNET_R, COLLECT_RATE: COLLECT_RATE,
+    CRUSH_MULT: CRUSH_MULT, INGOT_MULT: INGOT_MULT, ASSAYED_MULT: ASSAYED_MULT,
+    REFINED_MULT: REFINED_MULT, CUT_MULT: CUT_MULT, PROCESSED_MULT_CAP: PROCESSED_MULT_CAP,
+    OFFLINE_EFF: OFFLINE_EFF,
     PRICE_MULT_CAP: PRICE_MULT_CAP, CLAIM_TTL: CLAIM_TTL, RAMP_SEC: RAMP_SEC,
     emergencySell: emergencySell, bailoutStatus: bailoutStatus, BAILOUT_COOLDOWN: BAILOUT_COOLDOWN,
     UNSTAFFED_RATE: UNSTAFFED_RATE, operatorPaybackMin: operatorPaybackMin,
@@ -1268,7 +1540,8 @@
     upgradeCost: upgradeCost, hireCost: hireCost, addonCost: addonCost,
     wagePerMin: wagePerMin, sellStock: sellStock, sendCart: sendCart, callLift: callLift,
     machineStatus: machineStatus, workerStatus: workerStatus, zoneUnlocked: zoneUnlocked,
-    bagCount: bagCount, bagValue: bagValue, emptyBag: emptyBag, floorById: floorById,
+    bagCount: bagCount, bagValue: bagValue, bagWeight: bagWeight, emptyBag: emptyBag, floorById: floorById,
+    spawnPickups: spawnPickups, tickPickups: tickPickups, ensureState: ensureState,
     findPath: findPath, canReach: canReach, gasAt: gasAt, missionMetric: missionMetric,
     offlineBreakdown: offlineBreakdown, serialize: serialize, deserialize: deserialize,
     isValidSave: isValidSave, migrateOldSave: migrateOldSave, discoverNear: discoverNear

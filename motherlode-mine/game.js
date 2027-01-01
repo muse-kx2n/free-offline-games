@@ -146,13 +146,17 @@
     src.start(); lfo.start();
     ambNodes = { src: src };
   }
-  var ORE_PITCH = { coal: 180, iron: 260, copper: 340, gold: 520, starmetal: 760 };
+  var ORE_PITCH = { coal: 180, iron: 260, copper: 340, gold: 520, starmetal: 760, platinum: 640, moonstone: 880, voidcrystal: 1040 };
   function sfx(name, opt) {
     if (state.settings.muted) return;
     opt = opt || {};
     switch (name) {
       case "strike": noise(0.07, 0.25, 2400, "highpass"); tone(ORE_PITCH[opt.ore] || 240, 0.16, "triangle", 0.16, (ORE_PITCH[opt.ore] || 240) * 0.6); break;
       case "ore": tone(880, 0.12, "sine", 0.12, 1320); break;
+      case "collect": { var cp = ORE_PITCH[opt.ore] || 440;
+        tone(cp, 0.14, "sine", 0.16, cp * 1.9); tone(cp * 2, 0.1, "triangle", 0.08, cp * 2.6); break; }
+      case "cutgem": tone(1320, 0.2, "sine", 0.12, 1980); break;
+      case "talk": tone(520, 0.1, "triangle", 0.09, 660); break;
       case "coin": tone(1180, 0.1, "square", 0.07); setTimeout(function () { tone(1560, 0.16, "square", 0.07); }, 60); break;
       case "cart": noise(0.3, 0.12, 300); tone(70, 0.3, "sine", 0.12, 50); break;
       case "lift": tone(120, 0.5, "sawtooth", 0.05, 190); noise(0.4, 0.05, 600); break;
@@ -204,7 +208,7 @@
   var actionHeld = false, actionTimer = 0;
   var btnAction = document.getElementById("btnAction");
   function pressAction() {
-    if (!playing || paused) return;
+    if (!playing || paused || openPanel) return;
     audio();
     var events = [];
     E.doAction(state, events);
@@ -226,6 +230,22 @@
     }
     if (particles.length > 420) particles.splice(0, particles.length - 420);
   }
+  function dust(x, y, n) {
+    for (var i = 0; i < (n || 5); i++) {
+      particles.push({ x: x + (Math.random() - 0.5) * 34, y: y - Math.random() * 8,
+        vx: (Math.random() - 0.5) * 55, vy: -18 - Math.random() * 42,
+        life: 0.55 + Math.random() * 0.5, t: 0, color: "rgba(196,170,130,.55)",
+        size: 3 + Math.random() * 5, grav: -30 });
+    }
+  }
+  function magnetPop(x, y, color) {
+    for (var i = 0; i < 4; i++) {
+      particles.push({ x: x + (Math.random() - 0.5) * 26, y: y - 14 - Math.random() * 22,
+        vx: (Math.random() - 0.5) * 130, vy: -70 - Math.random() * 80,
+        life: 0.5, t: 0, color: color, size: 2.5 + Math.random() * 3.5, grav: 0, home: true });
+    }
+  }
+  var lastCollectSfx = 0;
   function floater(x, y, text, color) {
     floaters.push({ x: x, y: y, text: text, color: color || "#ffd75e", t: 0 });
     if (floaters.length > 24) floaters.shift();
@@ -241,8 +261,10 @@
     events.forEach(function (ev) {
       switch (ev.type) {
         case "strike":
-          sfx("strike", { ore: ev.ore }); haptic(12);
-          burst(ev.x, floorY(ev.floor) - 46, E.ORES[ev.ore].glow, 7, 150, 0.5);
+          sfx("strike", { ore: ev.ore }); haptic(ev.rich ? 28 : 12);
+          burst(ev.x, floorY(ev.floor) - 46, E.ORES[ev.ore].glow, ev.rich ? 16 : 7, 170, 0.55);
+          dust(ev.x, floorY(ev.floor) - 4, ev.rich ? 9 : 5);
+          if (ev.rich && state.settings.shake) shake = Math.max(shake, 3.5);
           if (ev.worn) toast("🪨 Pick is dull! Repair at the anvil on the surface.");
           break;
         case "worker-strike":
@@ -250,6 +272,28 @@
             burst(ev.x, floorY(ev.floor) - 46, E.ORES[ev.ore].glow, 4, 110, 0.4);
           break;
         case "ore": sfx("ore"); floater(ev.x, floorY(ev.floor) - 96, "+" + ev.n + " " + E.ORES[ev.ore].name, E.ORES[ev.ore].glow); break;
+        case "collect": {
+          var cy = floorY(ev.floor);
+          magnetPop(ev.x, cy, E.ORES[ev.ore].glow);
+          floater(state.player.x, state.player.y - 104, "+" + ev.n + " " + E.ORES[ev.ore].name, E.ORES[ev.ore].glow);
+          if (state.time - lastCollectSfx > 0.07) { lastCollectSfx = state.time; sfx("collect", { ore: ev.ore }); }
+          haptic(E.ORES[ev.ore].price >= 260 ? 20 : 8);
+          break; }
+        case "machine": {
+          sfx("talk");
+          var mm = E.MACHINES[ev.machine];
+          toast(mm.icon + " " + mm.name + ": " + ev.stall + " · " + mm.rate + "/s · $" + mm.opex.toFixed(2) + "/s · ×" + mm.mult + " raw", 3200);
+          renderPanel("build"); sheet.classList.remove("hidden");
+          break; }
+        case "board": sfx("talk"); renderPanel("missions"); sheet.classList.remove("hidden"); break;
+        case "crew-talk": {
+          sfx("talk"); haptic(10);
+          var lines = { miner: "Veins are singing today, boss!", hauler: "Carts loaded, piles cleared!",
+                        operator: "Machines humming — keep the feed coming." };
+          toast("👋 " + ev.name + " (" + ev.status + "): “" + (lines[ev.role] || "At your service!") + "”", 3000);
+          break; }
+        case "cutgem": sfx("cutgem"); floater(ev.x, ev.y - 130, "💎 cut " + E.ORES[ev.ore].name + "!", E.ORES[ev.ore].glow); break;
+        case "refined": floater(ev.x, ev.y - 130, "✨ refined!", "#eef6ff"); break;
         case "earn": sfx("coin"); floater(ev.x || state.player.x, (ev.y || state.player.y) - 110, ev.label); break;
         case "vein": sfx("vein"); toast("✨ Vein discovered! Your miners can work it now."); break;
         case "prospect": sfx("prospect"); toast(ev.n > 0 ? "🔍 " + ev.n + " vein(s) revealed nearby!" : "🔍 Nothing here — try deeper or further along."); break;
@@ -280,8 +324,8 @@
     try {
       if (window.ArcadePassport && ArcadePassport.submitResult) {
         ArcadePassport.submitResult({ game: "motherlode-mine", score: Math.floor(state.totalEarned),
-          medal: state.mission >= 12 ? "gold" : state.mission >= 8 ? "silver" : state.mission >= 4 ? "bronze" : null,
-          completed: state.mission >= 12 });
+          medal: state.mission >= E.MISSIONS.length ? "gold" : state.mission >= 8 ? "silver" : state.mission >= 4 ? "bronze" : null,
+          completed: state.mission >= E.MISSIONS.length });
       }
     } catch (e) { /* passport optional */ }
   }
@@ -297,12 +341,15 @@
     if (n >= 1e4) return "$" + (n / 1e3).toFixed(1) + "k";
     return "$" + n.toLocaleString("en-US");
   }
-  var SELL_MODES = [["best", "💰 Best price"], ["raw", "💰 Sell raw"], ["crushed", "💰 Sell crushed"], ["ingots", "💰 Sell ingots"]];
+  var SELL_MODES = [["best", "💰 Best price"], ["premium", "💰 Premium"], ["raw", "💰 Sell raw"], ["crushed", "💰 Sell crushed"], ["ingots", "💰 Sell ingots"]];
   function refreshHUD() {
     var d = E.derived(state), p = state.player;
     el.coins.textContent = "🪙 " + fmt(state.money);
-    el.backpack.textContent = "🎒 " + E.bagCount(p.bag) + "/" + d.bagCap;
-    el.stock.textContent = "🪨 " + E.bagCount(state.stockpile) + " · 🧱 " + E.bagCount(state.crushed) + " · 🔥 " + E.bagCount(state.ingots);
+    el.backpack.textContent = "🎒 " + E.bagCount(p.bag) + "/" + d.bagCap + " · " + d.weightKg + "kg" +
+      (d.speedMult < 0.92 ? " 🐢" : "");
+    el.stock.textContent = "🪨 " + E.bagCount(state.stockpile) + " · 🧱 " + E.bagCount(state.crushed) +
+      " · 🔥 " + E.bagCount(state.ingots) + " · ✨ " + E.bagCount(state.refined || {}) +
+      " 💎 " + E.bagCount(state.cutgems || {}) + " 🔍 " + E.bagCount(state.assayed || {});
     var mode = SELL_MODES.filter(function (m) { return m[0] === state.sellMode; })[0] || SELL_MODES[0];
     el.btnSellMode.textContent = mode[1];
     var m = E.MISSIONS[state.mission];
@@ -364,8 +411,12 @@
           built ? "max" : ""));
       });
       var ms = E.machineStatus(state);
-      sheetBody.appendChild(note("Crusher: <b>" + ms.crusher + "</b> · Smelter: <b>" + ms.smelter + "</b>" +
-        (ms.staffed ? " · operator on duty ⚙️" : " · no operator (machines at 30%)")));
+      sheetBody.appendChild(note(E.MACHINE_IDS.map(function (id) {
+        var m = E.MACHINES[id];
+        return m.icon + " " + m.name + ": <b>" + ms[id] + "</b> (" + m.rate + "/s, $" + m.opex.toFixed(2) + "/s, ×" + m.mult + " raw)";
+      }).join("<br>") + "<br>" +
+        (ms.staffed ? "Operator on duty ⚙️ (full rate)" : "No operator — machines crawl at 30%") +
+        ". Processed value is capped at ×1.8 raw; tiers never stack."));
     } else if (name === "upgrades") {
       sheetTitle.textContent = "⬆️ Upgrades";
       Object.keys(E.UPGRADES).forEach(function (key) {
@@ -395,6 +446,8 @@
       if (state.resting || state.money < 100) {
         var bs = E.bailoutStatus(state);
         var sellable = E.bagCount(state.stockpile) + E.bagCount(state.crushed) + E.bagCount(state.ingots)
+          + E.bagCount(state.refined || {}) + E.bagCount(state.cutgems || {}) + E.bagCount(state.assayed || {})
+          + (state.pickups || []).length
           + E.bagCount(state.player.bag) + state.piles.length
           + Object.values(state.carts).reduce(function (a, c) { return a + E.bagCount(c.cargo); }, 0);
         var advNote = bs.eligible
@@ -463,8 +516,8 @@
 
   /* ---------- rendering ---------- */
   var cam = { x: 1000, y: 260 };
-  var ZONE_ROCK = ["#2a3049", "#33302e", "#3a2c26", "#241d33"];
-  var ZONE_WALL = ["#1b2036", "#262220", "#2c2019", "#171226"];
+  var ZONE_ROCK = ["#2a3049", "#33302e", "#3a2c26", "#241d33", "#1c1430"];
+  var ZONE_WALL = ["#1b2036", "#262220", "#2c2019", "#171226", "#100a20"];
   function rr(x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -524,37 +577,65 @@
     ctx.fillStyle = "#241a10"; ctx.fillRect(x - 13, y - 44, 26, 44);
     if (sign) label(sign, x, y - h - 42, "#ffd75e", 13);
   }
+  var MACHINE_ART = {
+    crusher:   { body: "#4a4f5e", accent: "#6b7285" },
+    smelter:   { body: "#5e3a2e", accent: "#ffb14d" },
+    assayer:   { body: "#3e4a3a", accent: "#9fe870" },
+    refinery:  { body: "#2e4a5e", accent: "#bfe9ff" },
+    gemcutter: { body: "#4a2e5e", accent: "#e879ff" }
+  };
   function drawMachine(x, y, kind, built, stall) {
+    var m = E.MACHINES[kind], art = MACHINE_ART[kind] || MACHINE_ART.crusher;
     if (!built) {
       ctx.strokeStyle = "rgba(212,175,55,.55)"; ctx.setLineDash([7, 7]); ctx.lineWidth = 2;
-      ctx.strokeRect(x - 62, y - 86, 124, 86); ctx.setLineDash([]);
-      label(kind === "crusher" ? "🪨 Crusher plot" : "🔥 Smelter plot", x, y - 100, "#cbbd8f", 12);
+      ctx.strokeRect(x - 56, y - 82, 112, 82); ctx.setLineDash([]);
+      label(m.icon + " " + m.name + " plot", x, y - 96, "#cbbd8f", 12);
       return;
     }
     var running = stall === "running" || stall === "running-slow";
-    ctx.fillStyle = kind === "crusher" ? "#4a4f5e" : "#5e3a2e";
-    rr(x - 62, y - 92, 124, 92, 10); ctx.fill();
-    ctx.fillStyle = "#2b2f3a"; ctx.fillRect(x - 46, y - 128, 34, 40); // hopper/chimney
-    if (kind === "smelter") {
+    ctx.fillStyle = art.body;
+    rr(x - 56, y - 88, 112, 88, 10); ctx.fill();
+    ctx.fillStyle = "#2b2f3a"; ctx.fillRect(x - 42, y - 122, 30, 38); // hopper/chimney
+    if (kind === "smelter" || kind === "refinery") {
       var flick = 0.7 + Math.sin(state.time * 13 + x) * 0.3;
-      var g = ctx.createRadialGradient(x, y - 40, 4, x, y - 40, 58);
-      g.addColorStop(0, "rgba(255,170,60," + (running ? 0.85 * flick : 0.25) + ")");
-      g.addColorStop(1, "rgba(255,90,20,0)");
-      ctx.fillStyle = g; ctx.fillRect(x - 62, y - 100, 124, 100);
-      ctx.fillStyle = running ? "#ffb14d" : "#6e4a33";
-      rr(x - 30, y - 58, 60, 34, 8); ctx.fill();
+      var g = ctx.createRadialGradient(x, y - 40, 4, x, y - 40, 54);
+      var glowCol = kind === "smelter" ? "255,170,60" : "140,220,255";
+      g.addColorStop(0, "rgba(" + glowCol + "," + (running ? 0.85 * flick : 0.25) + ")");
+      g.addColorStop(1, "rgba(" + glowCol + ",0)");
+      ctx.fillStyle = g; ctx.fillRect(x - 56, y - 96, 112, 96);
+      ctx.fillStyle = running ? art.accent : "#5a4a3a";
+      rr(x - 28, y - 56, 56, 32, 8); ctx.fill();
       if (running && Math.random() < 0.25)
-        particles.push({ x: x - 29, y: y - 132, vx: 8 + Math.random() * 14, vy: -46 - Math.random() * 30,
+        particles.push({ x: x - 27, y: y - 126, vx: 8 + Math.random() * 14, vy: -46 - Math.random() * 30,
                          life: 1.6, t: 0, color: "rgba(200,200,215,.5)", size: 5 + Math.random() * 6, grav: -26 });
-    } else {
-      ctx.fillStyle = "#6b7285";
-      ctx.save(); ctx.translate(x, y - 44); ctx.rotate(running ? state.time * 2.4 : 0.4);
-      for (var i = 0; i < 6; i++) { ctx.rotate(Math.PI / 3); ctx.fillRect(-6, -30, 12, 30); }
+    } else if (kind === "crusher") {
+      ctx.fillStyle = art.accent;
+      ctx.save(); ctx.translate(x, y - 42); ctx.rotate(running ? state.time * 2.4 : 0.4);
+      for (var i = 0; i < 6; i++) { ctx.rotate(Math.PI / 3); ctx.fillRect(-6, -28, 12, 28); }
       ctx.restore();
-      ctx.fillStyle = "#2b2f3a"; ctx.beginPath(); ctx.arc(x, y - 44, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#2b2f3a"; ctx.beginPath(); ctx.arc(x, y - 42, 11, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === "gemcutter") {
+      var pulse = running ? 0.75 + Math.sin(state.time * 6) * 0.25 : 0.35;
+      ctx.save(); ctx.translate(x, y - 46); ctx.rotate(Math.PI / 4);
+      ctx.globalAlpha = pulse; ctx.fillStyle = art.accent;
+      ctx.fillRect(-17, -17, 34, 34);
+      ctx.globalAlpha = 1; ctx.fillStyle = "#fff"; ctx.fillRect(-6, -6, 12, 12);
+      ctx.restore();
+      if (running && Math.random() < 0.3)
+        particles.push({ x: x + (Math.random() - 0.5) * 50, y: y - 70, vx: 0, vy: -26,
+                         life: 0.7, t: 0, color: art.accent, size: 2.5, grav: -40 });
+    } else { // assayer: balance beam + lens
+      ctx.strokeStyle = art.accent; ctx.lineWidth = 4;
+      var tilt = running ? Math.sin(state.time * 2.2) * 0.16 : 0;
+      ctx.beginPath(); ctx.moveTo(x, y - 78); ctx.lineTo(x, y - 26); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 34, y - 72 + tilt * 60); ctx.lineTo(x + 34, y - 72 - tilt * 60); ctx.stroke();
+      ctx.fillStyle = "#ffd75e";
+      ctx.beginPath(); ctx.arc(x - 34, y - 62 + tilt * 60, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 34, y - 62 - tilt * 60, 8, 0, Math.PI * 2); ctx.fill();
     }
-    label((kind === "crusher" ? "🪨 Crusher" : "🔥 Smelter") + (running ? "" : " · " + stall),
-          x, y - 142, running ? "#9fe870" : "#ffb14d", 12);
+    label(m.icon + " " + m.name + (running ? "" : " \u00b7 " + stall),
+          x, y - 136, running ? "#9fe870" : "#ffb14d", 12);
   }
   function draw() {
     var p = state.player, d = E.derived(state);
@@ -619,16 +700,16 @@
           ctx.fillRect(SX(bx) - 34 * scale, SY(f.y - 152), 68 * scale, 11 * scale);
         }
         // zone sign
-        if (f.id === "z1a" || f.id === "z2a" || f.id === "z3a")
+        if (f.id === "z1a" || f.id === "z2a" || f.id === "z3a" || f.id === "z4a")
           label("⛏️ " + E.ZONES[f.zone].name + " · " + E.ZONES[f.zone].depth + "m", SX(980), SY(f.y - 168), "#ffd75e", 14);
       });
     }
     // shaft
     ctx.fillStyle = "rgba(8,8,16,.8)";
-    ctx.fillRect(SX(E.WORLD.shaftX - 52), SY(150), 104 * scale, (2260 - 150) * scale);
+    ctx.fillRect(SX(E.WORLD.shaftX - 52), SY(150), 104 * scale, (2900 - 150) * scale);
     ctx.strokeStyle = "#6e5636"; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX - 52), SY(150)); ctx.lineTo(SX(E.WORLD.shaftX - 52), SY(2260)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX + 52), SY(150)); ctx.lineTo(SX(E.WORLD.shaftX + 52), SY(2260)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX - 52), SY(150)); ctx.lineTo(SX(E.WORLD.shaftX - 52), SY(2900)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(SX(E.WORLD.shaftX + 52), SY(150)); ctx.lineTo(SX(E.WORLD.shaftX + 52), SY(2900)); ctx.stroke();
     // lift cage + cable
     var liftY = state.lift.y;
     ctx.strokeStyle = "rgba(220,220,235,.6)"; ctx.lineWidth = 2;
@@ -672,7 +753,14 @@
     // surface buildings + stations
     if (viewT < 420) {
       drawBuilding(SX(E.BUNK_X), SY(260), 190, 104, "#6e5136", "#43301e", "🛏️ Bunkhouse");
-      drawBuilding(SX(2300), SY(260), 170, 92, "#54456e", "#33284a", state.builds.assay ? "🔍 Assay" : "🔍 Assay plot");
+      drawBuilding(SX(2220), SY(260), 150, 92, "#54456e", "#33284a", state.builds.assay ? "🔍 Assay" : "🔍 Assay plot");
+      // mission board (walk near -> one-tap BOARD prompt)
+      ctx.fillStyle = "#5d4023"; ctx.fillRect(SX(E.BOARD_X) - 4, SY(260) - 62, 8, 62);
+      ctx.fillStyle = "#7a5c2e"; rr(SX(E.BOARD_X) - 34, SY(260) - 104, 68, 48, 6); ctx.fill();
+      ctx.fillStyle = "#f3ead2"; ctx.fillRect(SX(E.BOARD_X) - 26, SY(260) - 96, 52, 32);
+      ctx.fillStyle = "#8a5a2b";
+      for (var bl = 0; bl < 3; bl++) ctx.fillRect(SX(E.BOARD_X) - 20, SY(260) - 90 + bl * 9, 40 - bl * 8, 3);
+      label("📋 Board", SX(E.BOARD_X), SY(260) - 118, "#ffd75e", 12);
       // anvil
       ctx.fillStyle = "#3a3f4a"; rr(SX(E.ANVIL_X) - 30, SY(260) - 34, 60, 34, 6); ctx.fill();
       label("🔨 Anvil", SX(E.ANVIL_X), SY(260) - 52, "#c8ccd6", 12);
@@ -687,8 +775,9 @@
       }
       label("💰 Ore Yard · SELL", SX(E.SELL_X), SY(260) - 84, "#9fe870", 13);
       var ms = E.machineStatus(state);
-      drawMachine(SX(E.CRUSHER_X), SY(260), "crusher", state.builds.crusher, ms.crusher);
-      drawMachine(SX(E.SMELTER_X), SY(260), "smelter", state.builds.smelter, ms.smelter);
+      E.MACHINE_IDS.forEach(function (id) {
+        drawMachine(SX(E.MACHINES[id].x), SY(260), id, state.builds[id], ms[id]);
+      });
       if (state.addons.festival) {
         for (var li = 0; li < 14; li++) {
           var lx2 = 200 + li * 165, ly2 = 150 + Math.sin(li * 2.1) * 16;
@@ -733,14 +822,16 @@
       if (n.claimedBy !== null) label("⛏️", SX(n.x), SY(fy) - hgt - 38, "#fff", 13);
     });
     // gas pockets zone 2
-    if (E.floorById(p.floor).zone === 2 || viewB > 1100) {
-      ["z2a", "z2b"].forEach(function (fid) {
+    if (E.floorById(p.floor).zone === 2 || E.floorById(p.floor).zone === 4 || viewB > 1100) {
+      ["z2a", "z2b", "z4a", "z4b"].forEach(function (fid) {
         var fy = E.floorById(fid).y;
         if (fy < viewT || fy > viewB) return;
         for (var gx = 800; gx < 2300; gx += 180) {
           if (!E.gasAt(state, gx, fid)) continue;
+          var voidZone = E.floorById(fid).zone === 4;
           var gg = ctx.createRadialGradient(SX(gx), SY(fy - 50), 6, SX(gx), SY(fy - 50), 95 * scale);
-          gg.addColorStop(0, "rgba(120,230,140,.4)"); gg.addColorStop(1, "rgba(120,230,140,0)");
+          gg.addColorStop(0, voidZone ? "rgba(200,110,255,.42)" : "rgba(120,230,140,.4)");
+          gg.addColorStop(1, voidZone ? "rgba(200,110,255,0)" : "rgba(120,230,140,0)");
           ctx.fillStyle = gg;
           ctx.beginPath(); ctx.arc(SX(gx), SY(fy - 50), 95 * scale, 0, Math.PI * 2); ctx.fill();
         }
@@ -767,6 +858,31 @@
         ctx.beginPath(); ctx.arc(SX(pl.x) - 20 + i * 7, SY(fy) - 14 - (i % 3) * 6, 4.5, 0, Math.PI * 2); ctx.fill();
       }
       label("🪨 " + n, SX(pl.x), SY(fy) - 44, "#e8dcbb", 11);
+      if (pl.floor === p.floor && Math.abs(pl.x - p.x) <= E.MAGNET_R) {
+        ctx.strokeStyle = "rgba(255,215,94," + (0.55 + 0.4 * Math.sin(state.time * 7)) + ")";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(SX(pl.x), SY(fy) - 6, 52 * scale, 15 * scale, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    });
+    // physical ore chunks: bounce/settle, glow when in magnet range
+    (state.pickups || []).forEach(function (pk) {
+      var fy2 = E.floorById(pk.floor).y;
+      if (pk.x < viewL || pk.x > viewR || fy2 < viewT || fy2 > viewB) return;
+      var ore2 = E.ORES[pk.ore];
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      ctx.beginPath(); ctx.ellipse(SX(pk.x), SY(fy2) + 2, 11 * scale, 3.5 * scale, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(SX(pk.x), SY(pk.y)); ctx.rotate(pk.rot || 0);
+      ctx.fillStyle = ore2.color;
+      ctx.beginPath();
+      ctx.moveTo(-9 * scale, 6 * scale); ctx.lineTo(-4 * scale, -8 * scale);
+      ctx.lineTo(6 * scale, -6 * scale); ctx.lineTo(10 * scale, 5 * scale); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = ore2.glow;
+      ctx.fillRect(-3 * scale, -6 * scale, 6 * scale, 9 * scale);
+      ctx.restore();
+      if (pk.floor === p.floor && Math.abs(pk.x - p.x) <= E.MAGNET_R + 25) {
+        ctx.strokeStyle = "rgba(255,215,94,.8)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(SX(pk.x), SY(pk.y), (15 + Math.sin(state.time * 8 + pk.id) * 3) * scale, 0, Math.PI * 2); ctx.stroke();
+      }
     });
     // carts
     Object.keys(state.carts).forEach(function (fid) {
@@ -834,7 +950,7 @@
       var dark = document.createElement("canvas");
       dark.width = Math.max(2, W >> 1); dark.height = Math.max(2, H >> 1);
       var dc = dark.getContext("2d");
-      dc.fillStyle = "rgba(4,4,12," + (zone === 1 ? 0.42 : zone === 2 ? 0.62 : 0.78) + ")";
+      dc.fillStyle = "rgba(4,4,12," + ([0, 0.42, 0.62, 0.78, 0.86][zone] || 0.8) + ")";
       dc.fillRect(0, 0, dark.width, dark.height);
       dc.globalCompositeOperation = "destination-out";
       function cut(x, y, r) {
@@ -868,12 +984,12 @@
     function MX(x) { return 4 + (x / E.WORLD.w) * (w - 8); }
     function MY(y) { return 6 + (y / E.WORLD.h) * (h - 12); }
     E.FLOORS.forEach(function (f) {
-      mmc.strokeStyle = f.zone === 0 ? "#6da354" : ["", "#a8793c", "#b87333", "#c9a7ff"][f.zone];
+      mmc.strokeStyle = f.zone === 0 ? "#6da354" : ["", "#a8793c", "#b87333", "#c9a7ff", "#e879ff"][f.zone];
       mmc.lineWidth = 2;
       mmc.beginPath(); mmc.moveTo(MX(f.x0), MY(f.y)); mmc.lineTo(MX(f.x1), MY(f.y)); mmc.stroke();
     });
     mmc.strokeStyle = "#c9a227"; mmc.lineWidth = 1.5;
-    mmc.beginPath(); mmc.moveTo(MX(E.WORLD.shaftX), MY(200)); mmc.lineTo(MX(E.WORLD.shaftX), MY(2200)); mmc.stroke();
+    mmc.beginPath(); mmc.moveTo(MX(E.WORLD.shaftX), MY(200)); mmc.lineTo(MX(E.WORLD.shaftX), MY(2840)); mmc.stroke();
     state.nodes.forEach(function (n) {
       if (!n.discovered || n.amount <= 0) return;
       mmc.fillStyle = E.ORES[n.ore].glow;
@@ -886,7 +1002,7 @@
   }
 
   /* ---------- main loop / screens ---------- */
-  var playing = false, paused = false, lastT = 0, saveT = 0, hudT = 0, dripT = 4;
+  var playing = false, paused = false, lastT = 0, saveT = 0, hudT = 0, dripT = 4, dustT = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
     var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016);
@@ -905,8 +1021,18 @@
       E.tick(state, dt, inp, events);
       handleEvents(events);
       particles.forEach(function (pt) {
-        pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += pt.grav * dt;
+        pt.t += dt;
+        if (pt.home) { // magnet pop: streak into the backpack
+          var hx = state.player.x - pt.x, hy = (state.player.y - 40) - pt.y;
+          pt.vx += hx * 14 * dt; pt.vy += hy * 14 * dt;
+          pt.vx *= 0.82; pt.vy *= 0.82;
+        } else pt.vy += pt.grav * dt;
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt;
       });
+      dustT -= dt;
+      if (dustT <= 0 && Math.abs(inp.x) > 0.25 && !state.player.onLift && !state.player.climb) {
+        dustT = 0.22; dust(state.player.x - state.player.face * 12, state.player.y - 2, 2);
+      }
       particles = particles.filter(function (pt) { return pt.t < pt.life; });
       floaters.forEach(function (fl) { fl.t += dt; });
       floaters = floaters.filter(function (fl) { return fl.t < 1.5; });
@@ -948,9 +1074,12 @@
       "Sell at the yard, or crush (×1.25) and smelt (×1.7) first. Sale-price multiplier is hard-capped ×2.5.<br><br>" +
       "👷 <b>Crew:</b> miners work discovered veins and drop ore piles; haulers load carts; operators run machines at full rate. " +
       "They earn wages — an empty treasury means rest until you sell.<br><br>" +
-      "🛗 Build lifts to reach <b>Copper Deep</b> (gas pockets slow you) and <b>The Golden Dark</b> (gold, starmetal, telegraphed cave-ins). " +
-      "Harder ores need better pickaxes. Your pick dulls — repair at the anvil.<br><br>" +
-      "🏆 Complete the 12 restoration missions. Everything is bought with earned coins only."));
+      "🛗 Build lifts to reach <b>Copper Deep</b> (gas pockets slow you), <b>The Golden Dark</b> (gold, starmetal, cave-ins) " +
+      "and <b>The Abyssal Vault</b> (platinum, moonstone, void crystal, void vents). Harder ores need better pickaxes; your pick dulls — repair at the anvil.<br><br>" +
+      "🧲 <b>Walk near dropped ore and it magnet-pops into your pack</b> (heavy packs slow you — watch the kg). " +
+      "Walk near a machine, crew member or the mission board for a one-tap prompt; nothing auto-sells.<br><br>" +
+      "⚙️ Machines: crusher ×1.25, assayer ×1.5, smelter ×1.7, refinery + gem cutter ×1.8 (the processed ceiling). " +
+      "Operators run them at full rate. Complete the " + E.MISSIONS.length + " restoration missions — earned coins only."));
     sheet.classList.remove("hidden");
   });
   document.getElementById("btnReset").addEventListener("click", function () {
@@ -970,7 +1099,7 @@
     paused = true;
     document.getElementById("pauseStats").textContent =
       fmt(state.money) + " · earned " + fmt(state.totalEarned) + " · crew " + state.workers.length +
-      " · missions " + state.claimedMissions.length + "/12 · veins " + state.stats.veinsFound;
+      " · missions " + state.claimedMissions.length + "/" + E.MISSIONS.length + " · veins " + state.stats.veinsFound;
     document.getElementById("setSfx").value = Math.round(state.settings.sfx * 100);
     document.getElementById("setAmb").value = Math.round(state.settings.amb * 100);
     document.getElementById("setShake").checked = state.settings.shake;

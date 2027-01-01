@@ -1,11 +1,16 @@
-/* Money Tycoon: Commercial Empire — canvas UI. commercial-empire-1 */
+/* Money Tycoon: Commercial Empire — canvas UI. commercial-empire-1 · lantern-lane-1 */
 (function(){
 'use strict';
 var E=window.MoneyTycoonEngine;
 var $=function(id){return document.getElementById(id);};
 var canvas=$('game'),ctx=canvas.getContext('2d'),mini=$('minimap'),mctx=mini.getContext('2d');
 var S=null,running=false,paused=false,lastT=0,saveT=0,cam={x:840,y:565},shake=0;
-var keys={},joy={x:0,y:0,active:false},floaters=[],panel=null,audio=null,ambGain=null;
+var keys={},joy={x:0,y:0,active:false},floaters=[],particles=[],panel=null,audio=null,ambGain=null;
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+function coinPop(x,y,n,big){ for(var i=0;i<(n||8);i++){ var a=Math.random()*6.28,sp=60+Math.random()*170;
+  particles.push({x:x,y:y,vx:Math.cos(a)*sp,vy:-Math.abs(Math.sin(a)*sp)-120,g:520,r:big?5:3.5,t:0,life:0.9+Math.random()*0.5,
+    icon:Math.random()<0.75?'🪙':'✨'}); } if(particles.length>220)particles.splice(0,particles.length-220); }
+function floater(x,y,text,color){ floaters.push({x:x,y:y,text:text,t:0,color:color||'#ffe9a8'}); }
 
 function loadState(){
   var raw=null;
@@ -20,7 +25,7 @@ function loadState(){
   if(s.lastSeen&&Date.now()-s.lastSeen>10*60*1000){
     var r=E.claimOffline(s,(Date.now()-s.lastSeen)/1000,Date.now());
     if(r.seconds>0) s.offlineNote='While you were away: sales '+E.moneyFmt(r.gross)+
-      ', costs '+E.moneyFmt(r.costs)+', net '+E.moneyFmt(r.net)+' (35% efficiency, 2h cap).';
+      ', costs '+E.moneyFmt(r.costs)+', net '+E.moneyFmt(r.net)+' (25% efficiency, 2h cap).';
   }
   s.lastSeen=Date.now();
   return s;
@@ -59,13 +64,29 @@ function initAudio(){
 function handleEvents(){
   S.events.splice(0).forEach(function(ev){
     if(ev.type==='sale'){ beep(1180,0.09,'square',0.06); setTimeout(function(){beep(1560,0.12,'square',0.05);},60);
-      floaters.push({x:ev.x,y:ev.y-40,text:'+'+E.moneyFmt(ev.amount),t:0,color:'#7bd88f'}); }
+      coinPop(ev.x,ev.y-24,7); floater(ev.x,ev.y-44,'+'+E.moneyFmt(ev.amount),'#7bd88f'); }
+    else if(ev.type==='greet'){ beep(920,0.07,'sine',0.05);
+      floater(ev.x,ev.y,'💬 hi '+ev.name+'!','#bfe3ff'); }
+    else if(ev.type==='talk'){ beep(1040,0.1,'triangle',0.09); buzz(18);
+      coinPop(ev.x,ev.y,5); floater(ev.x,ev.y-8,'💬 served '+ev.name+' +patience','#7bd88f'); }
+    else if(ev.type==='autostock'){ beep(180,0.16,'sine',0.16); buzz(24);
+      floater(ev.x,ev.y,'📦 stocked ×'+ev.qty,'#ffe9a8'); }
+    else if(ev.type==='autocrate'){ beep(320,0.12,'triangle',0.1); buzz(14);
+      floater(ev.x,ev.y,'📦 '+ev.qty+'×'+E.PRODUCTS[ev.prod].icon+' → '+E.BIZ[E.PRODUCTS[ev.prod].biz].name,'#ffe9a8'); }
+    else if(ev.type==='unload-help'){ beep(440,0.12,'square',0.06); buzz(20);
+      floater(ev.x,ev.y,'💪 unloading faster!','#bfe3ff'); }
+    else if(ev.type==='district'){ beep(660,0.3,'triangle',0.16); buzz(60);
+      coinPop(ev.x,ev.y,26,true); toast('🏮 Lantern Lane unlocked — bakery, toys & clothing plots to the south!'); }
     else if(ev.type==='mission'){ beep(880,0.18,'triangle',0.14);
       toast('🏆 '+ev.name+'  +'+E.moneyFmt(ev.reward));
       try{ if(window.ArcadePassport) window.ArcadePassport.submitResult(
         {game:'money-tycoon',score:Math.round(S.stats.revenue),completed:ev.id==='m12'}); }catch(e){} }
     else if(ev.type==='delivery'){ beep(220,0.25,'sawtooth',0.07); toast('🚚 Delivered '+ev.qty+' × '+E.PRODUCTS[ev.prod].name); }
-    else if(ev.type==='collect'){ beep(990,0.14,'triangle',0.12); toast('💰 Collected '+E.moneyFmt(ev.amount)); }
+    else if(ev.type==='collect'){ beep(990,0.14,'triangle',0.12);
+      setTimeout(function(){beep(1320,0.14,'triangle',0.1);},70); buzz(28);
+      coinPop(ev.x||S.player.x,(ev.y||S.player.y)-16,14,true);
+      floater(ev.x||S.player.x,(ev.y||S.player.y)-46,'💰 +'+E.moneyFmt(ev.amount),'#ffd166');
+      if(!ev.auto) toast('💰 Collected '+E.moneyFmt(ev.amount)); }
     else if(ev.type==='crew-rest'){ toast('😴 Treasury empty — crew resting. Collect a till!'); }
     else if(ev.type==='stockout'){ floaters.push({x:E.BIZ[ev.biz].door.x,y:E.BIZ[ev.biz].door.y-30,text:'out of stock!',t:0,color:'#ff9d9d'}); }
     else if(ev.type==='produce'){ beep(640,0.08,'square',0.04); }
@@ -86,15 +107,18 @@ var ACTIONS={};
 function panelHTML(name){
   var h='';
   if(name==='build'){
-    h+='<p class="small">Three plots, one warehouse. Businesses can lose money — rent, utilities and wages run every minute. Close a shop to halve utilities.</p>';
+    h+='<p class="small">Six plots, two streets, one warehouse. Businesses can lose money — rent, utilities and wages run every minute. Close a shop to halve utilities. Walk near a till to auto-collect, near shelves to auto-stock, near the warehouse to grab the most-needed crate.</p>';
+    if(!S.district2) h+=row('<b>🏮 Lantern Lane (second street)</b><br><span class="small">Bakery, toys &amp; tech and clothing plots south of the park. Needs 2 owned businesses.</span>',
+      btn('Unlock '+E.moneyFmt(E.DISTRICT2_COST),'district',E.ownedCount(S)<2||S.money<E.DISTRICT2_COST));
+    else h+=row('<b>🏮 Lantern Lane unlocked</b> <span class="small">— second street open to the south</span>');
     Object.keys(E.BIZ).forEach(function(id){ var d=E.BIZ[id],b=S.biz[id];
-      var status=!b.owned?'Plot for sale':!b.built?'Owned — not built':(b.open?'🟢 Open':'🔴 Closed')+' · Lv'+b.level;
+      var status=(d.district===2&&!S.district2)?'🔒 Lantern Lane locked':!b.owned?'Plot for sale':!b.built?'Owned — not built':(b.open?'🟢 Open':'🔴 Closed')+' · Lv'+b.level;
       var stock=d.products.map(function(p){return E.PRODUCTS[p].icon+b.stock[p];}).join(' ');
       var profit=E.bizProfitPerMin(S,id);
       h+=row('<b>'+d.icon+' '+d.name+'</b> <span class="small">'+status+'</span><br><span class="small">'+d.blurb+
         '<br>Shelves '+stock+' / '+E.shelfCap(S,b)+' · Till <b>'+E.moneyFmt(b.till)+'</b> · Revenue '+E.moneyFmt(b.revenue)+
         '<br>Fixed costs <span class="neg">'+E.moneyFmt(-profit)+'/min</span> · Prices ×'+E.effectivePriceMult(S,b).toFixed(2)+' (hard cap ×8)</span>',
-        !b.owned?btn('Buy '+E.moneyFmt(d.plot),'buy:'+id,S.money<d.plot):
+        !b.owned?btn('Buy '+E.moneyFmt(d.plot),'buy:'+id,S.money<d.plot||(d.district===2&&!S.district2)):
         !b.built?btn('Build '+E.moneyFmt(d.build),'build:'+id,S.money<d.build):
         btn(b.open?'Close':'Open','toggle:'+id,false,true)+
         (b.till>0?btn('Collect','collect:'+id):'')+
@@ -117,7 +141,7 @@ function panelHTML(name){
       (E.pendingUnits(S)?' · '+E.pendingUnits(S)+' incoming':'')+'</span>');
     Object.keys(E.PRODUCTS).forEach(function(pid){ var p=E.PRODUCTS[pid]; if(p.made) return;
       var b=S.biz[p.biz];
-      h+=row('<b>'+p.icon+' '+p.name+'</b> <span class="small">for '+E.BIZ[p.biz].name+
+      h+=row('<b>'+p.icon+' '+p.name+'</b> <span class="small">for '+E.BIZ[p.biz].name+(E.BIZ[p.biz].district===2&&!S.district2?' 🔒':'')+
         ' · cost '+E.moneyFmt(p.cost)+' → sells '+E.moneyFmt(E.unitPrice(S,b,pid))+
         '<br>Warehouse '+S.warehouse.stock[pid]+' · Shelf '+b.stock[pid]+'</span>',
         btn('Order ×20','order:'+pid+':20')+' '+btn('×50','order:'+pid+':50',false,true)+
@@ -165,7 +189,7 @@ function panelHTML(name){
     h+=row('<b>🔊 Sound</b>','<label class="small">SFX <input type="range" id="volSfx" min="0" max="100" value="'+Math.round(S.settings.sfx*100)+'"></label>');
     h+=row('<b>🌆 Ambience</b>','<label class="small">Street <input type="range" id="volAmb" min="0" max="100" value="'+Math.round(S.settings.amb*100)+'"></label>');
     h+=row('<b>📳 Screen shake</b>',btn(S.settings.shake?'On':'Off','shake',false,true));
-    h+=row('<b>📖 How to play</b><br><span class="small">Buy plot → build → order supplies → truck delivers to warehouse → carry crates to shelves (or hire stockers) → open → customers queue → collect till → pay wages/rent → reinvest. Prices, reputation and queues all matter. A closed or empty shop still costs rent.</span>');
+    h+=row('<b>📖 How to play</b><br><span class="small">Buy plot → build → order supplies → truck delivers to warehouse → carry crates to shelves (or hire stockers) → open → customers queue → collect till → pay wages/rent → reinvest. <b>Proximity:</b> walk near a till to auto-collect cash, near shelves to auto-stock your crate, near the warehouse door to grab the most-needed crate, near a queued customer and tap ACT to serve them, stand by an unloading truck to help. Heavy crates slow you down. Own 2 businesses to unlock Lantern Lane (bakery, toys, clothing). A closed or empty shop still costs rent.</span>');
     h+=row('<b>🏠 Back to arcade</b>',btn('Arcade hub','hub',false,true));
     h+=row('<b>🗑️ Reset district</b>',btn('Reset','reset',false,true));
   }
@@ -188,7 +212,8 @@ function bindPanel(){
 }
 function doAction(a){
   var p=a.split(':');
-  if(p[0]==='buy') act(E.buyPlot(S,p[1]),'Plot bought!');
+  if(p[0]==='district') act(E.unlockDistrict(S),'🏮 Lantern Lane unlocked!');
+  else if(p[0]==='buy') act(E.buyPlot(S,p[1]),'Plot bought!');
   else if(p[0]==='build') act(E.buildBiz(S,p[1]),'Built! Order supplies next.');
   else if(p[0]==='toggle') act(E.toggleOpen(S,p[1]));
   else if(p[0]==='collect') act(E.collectTill(S,p[1]));
@@ -213,6 +238,13 @@ function doAction(a){
 /* ---------- interact ---------- */
 function nearestContext(){
   var pl=S.player,best=null,bd=1e9;
+  S.customers.forEach(function(c){ if(c.state!=='queue'&&c.state!=='checkout')return;
+    var d=Math.hypot(pl.x-c.x,pl.y-c.y);
+    if(d<170&&d<bd){ bd=d; best={label:'SERVE '+E.CUSTOMER_TYPES[c.type].icon+' '+c.name,
+      fn:function(){act(E.serveCustomer(S,c.id));}}; } });
+  S.trucks.forEach(function(t){ if(t.state!=='unload')return;
+    var d=Math.hypot(pl.x-t.x,pl.y-t.y);
+    if(d<200&&d<bd){ bd=d; best={label:'💪 HELP UNLOAD',fn:function(){act(E.helpUnload(S));}}; } });
   function consider(x,y,label,fn,auto){ var d=Math.hypot(pl.x-x,pl.y-y);
     if(d<150&&d<bd){ bd=d; best={label:label,fn:fn,auto:auto||null}; } }
   Object.keys(E.BIZ).forEach(function(id){ var d=E.BIZ[id],b=S.biz[id];
@@ -238,7 +270,7 @@ function resize(){ var dpr=Math.min(2,window.devicePixelRatio||1);
 addEventListener('resize',resize); resize();
 function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r);
   ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function person(x,y,color,icon,label,dir,carry){
+function person(x,y,color,icon,label,dir,carry,bob){ y+=(bob||0);
   ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x,y+16,13,5,0,0,7); ctx.fill();
   ctx.fillStyle=color; rr(x-11,y-8,22,26,9); ctx.fill();
   ctx.fillStyle='#f2c99a'; ctx.beginPath(); ctx.arc(x,y-16,9,0,7); ctx.fill();
@@ -301,6 +333,10 @@ function drawBuilding(id,cx,cy){
   if(id==='workshop'){ ctx.font='30px system-ui'; ctx.fillText('🔨',x+120,y+190);
     ctx.font='700 12px system-ui'; ctx.fillStyle='#cfc6ab';
     ctx.fillText('2⚙️ → 1🔧',x+120,y+214); }
+  if(id==='bakery'){ ctx.font='30px system-ui'; ctx.fillText('🔥',x+70,y+215);
+    ctx.font='700 12px system-ui'; ctx.fillStyle='#cfc6ab'; ctx.fillText('oven',x+70,y+238); }
+  if(id==='toys'){ ctx.font='26px system-ui'; ctx.fillText('🎠',x+d.w-66,y+215); ctx.fillText('🚀',x+66,y+215); }
+  if(id==='clothing'){ ctx.font='26px system-ui'; ctx.fillText('👗',x+66,y+215); ctx.fillText('🪞',x+d.w-66,y+215); }
   if(id==='cafe'){ ctx.font='22px system-ui';
     [[70,240],[d.w-70,240],[70,150]].forEach(function(t){ctx.fillText('🪑',x+t[0],y+t[1]);}); }
 }
@@ -322,6 +358,20 @@ function draw(){
   for(var sx=-((cx%90)+90)%90;sx<W;sx+=90) ctx.fillRect(sx,E.WORLD.streetY-3-cy,48,6);
   ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fillRect(0,E.WORLD.streetY-62-cy,W,5);
   ctx.fillRect(0,E.WORLD.streetY+57-cy,W,5);
+  // Lantern Lane (second street)
+  ctx.fillStyle='#171a29'; ctx.fillRect(0,E.WORLD.streetY2-62-cy,W,124);
+  ctx.fillStyle='#e9c46a';
+  for(var sx2=-((cx%90)+90)%90;sx2<W;sx2+=90) ctx.fillRect(sx2,E.WORLD.streetY2-3-cy,48,6);
+  ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fillRect(0,E.WORLD.streetY2-62-cy,W,5);
+  ctx.fillRect(0,E.WORLD.streetY2+57-cy,W,5);
+  ctx.font='900 17px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#ffe9a8';
+  ctx.fillText('🏮 LANTERN LANE 🏮',840-cx,E.WORLD.streetY2-76-cy);
+  if(!S.district2){ ctx.fillStyle='rgba(20,16,8,.55)';
+    ctx.fillRect(0,E.WORLD.streetY2-62-cy,W,E.WORLD.h-(E.WORLD.streetY2-62));
+    ctx.font='44px system-ui';
+    for(var gx2=60;gx2<E.WORLD.w;gx2+=120) ctx.fillText('🚧',gx2-cx,E.WORLD.streetY2+8-cy);
+    ctx.font='900 22px system-ui'; ctx.fillStyle='#ffe9a8';
+    ctx.fillText('🔒 Unlock Lantern Lane in the Build panel ('+E.moneyFmt(E.DISTRICT2_COST)+', own 2 businesses)',840-cx,E.WORLD.streetY2+52-cy); }
   // park corner
   ctx.fillStyle='#1e3a2a'; rr(1080-cx,680-cy,470,300,24); ctx.fill();
   ctx.font='34px system-ui'; ctx.textAlign='center';
@@ -351,8 +401,11 @@ function draw(){
   Object.keys(E.BIZ).forEach(function(id){ drawBuilding(id,cx,cy); });
   // lamps
   ctx.font='24px system-ui';
-  for(var lx=120;lx<E.WORLD.w;lx+=240){ if(window.MidnightArt) MidnightArt.lamp(ctx,lx-cx,E.WORLD.streetY-34-cy,0.95,performance.now());
-    else ctx.fillText('🏮',lx-cx,E.WORLD.streetY-78-cy); }
+  for(var lx=120;lx<E.WORLD.w;lx+=240){
+    if(window.MidnightArt){ MidnightArt.lamp(ctx,lx-cx,E.WORLD.streetY-34-cy,0.95,performance.now());
+      MidnightArt.lamp(ctx,lx-cx,E.WORLD.streetY2-48-cy,0.95,performance.now()+400); }
+    else { ctx.fillText('🏮',lx-cx,E.WORLD.streetY-78-cy);
+      ctx.fillText('🏮',lx-cx,E.WORLD.streetY2-92-cy); } }
   // trucks
   S.trucks.forEach(function(t){ var tx=t.x-cx,ty=t.y-cy;
     ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(tx,ty+34,64,10,0,0,7); ctx.fill();
@@ -364,19 +417,32 @@ function draw(){
     ctx.fillText(t.cargo?('🚚 '+t.cargo.qty+'×'+E.PRODUCTS[t.cargo.prod].icon):'🚚',tx-20,ty+5);
   });
   // customers then workers then player (y-sorted-ish)
-  var actors=[];
+  var actors=[],nowMs=performance.now()/1000;
+  (S.ambient||[]).forEach(function(a){actors.push({y:a.y,f:function(){
+    person(a.x-cx,a.y-cy,a.color,'','',a.dir,false,Math.abs(Math.sin(nowMs*7+a.bobPhase))*-3); }});});
   S.customers.forEach(function(c){actors.push({y:c.y,f:function(){
-    person(c.x-cx,c.y-cy,c.color,c.basketQty?'🛍️':'',c.state==='queue'?'💭':'',c.dir,false); }});});
+    var bob=c.state==='queue'?Math.sin(nowMs*3.2+(c.bobPhase||0))*2.4:Math.abs(Math.sin(nowMs*8+(c.bobPhase||0)))*-3.2;
+    var shuffle=c.state==='queue'?Math.sin(nowMs*1.4+(c.bobPhase||0))*3:0;
+    person(c.x-cx+shuffle,c.y-cy,c.color,c.basketQty?'🛍️':E.CUSTOMER_TYPES[c.type].icon,
+      c.state==='queue'?'💭 '+c.name:'',c.dir,false,bob); }});});
   S.workers.forEach(function(w){actors.push({y:w.y,f:function(){
     person(w.x-cx,w.y-cy,w.color,E.ROLES[w.role].icon,
       w.name+' '+(w.resting?'😴':Math.round(E.workerEfficiency(S,w)*100)+'%'),w.dir,!!w.carry); }});});
   actors.sort(function(a,b){return a.y-b.y;}).forEach(function(a){a.f();});
-  person(S.player.x-cx,S.player.y-cy,'#d4af37','👑','YOU',S.player.dir,!!S.player.carry);
+  person(S.player.x-cx,S.player.y-cy,'#d4af37','👑','YOU',S.player.dir,!!S.player.carry,
+    (keys.ArrowLeft||keys.ArrowRight||keys.ArrowUp||keys.ArrowDown||joy.active)?Math.abs(Math.sin(nowMs*9))*-3.4:0);
   if(S.player.carry){ ctx.font='800 13px system-ui'; ctx.fillStyle='#ffe9a8'; ctx.textAlign='center';
     ctx.fillText(S.player.carry.qty+'×'+E.PRODUCTS[S.player.carry.prod].icon,
       S.player.x-cx,S.player.y-cy+38); }
   // tutorial ring
   var m=E.nextMission(S);
+  // coin-pop particles (gravity + bounce)
+  particles=particles.filter(function(pt){ pt.t+=0.016; pt.vy+=pt.g*0.016;
+    pt.x+=pt.vx*0.016; pt.y+=pt.vy*0.016;
+    if(pt.vy>0&&pt.t>0.45){ pt.vy*=-0.42; pt.vx*=0.7; pt.t=0.3; }
+    ctx.globalAlpha=Math.max(0,1-pt.t/pt.life); ctx.font=(pt.r*3.4)+'px system-ui';
+    ctx.textAlign='center'; ctx.fillText(pt.icon,pt.x-cx,pt.y-cy); ctx.globalAlpha=1;
+    return pt.t<pt.life; });
   // floaters
   floaters=floaters.filter(function(f){ f.t+=0.016; f.y-=28*0.016;
     ctx.globalAlpha=Math.max(0,1-f.t/1.6); ctx.font='900 16px system-ui';
@@ -400,6 +466,7 @@ function drawMinimap(){
   var sx=126/E.WORLD.w,sy=79/E.WORLD.h;
   mctx.clearRect(0,0,126,79); mctx.fillStyle='#1a1e30'; mctx.fillRect(0,0,126,79);
   mctx.fillStyle='#333a58'; mctx.fillRect(0,(E.WORLD.streetY-62)*sy,126,124*sy);
+  mctx.fillRect(0,(E.WORLD.streetY2-62)*sy,126,124*sy);
   Object.keys(E.BIZ).forEach(function(id){ var d=E.BIZ[id],b=S.biz[id];
     mctx.fillStyle=b.built?d.color:'#555'; mctx.fillRect(d.x*sx,d.y*sy,d.w*sx,d.h*sy); });
   mctx.fillStyle='#3d5a80'; mctx.fillRect(E.WAREHOUSE.x*sx,E.WAREHOUSE.y*sy,E.WAREHOUSE.w*sx,E.WAREHOUSE.h*sy);

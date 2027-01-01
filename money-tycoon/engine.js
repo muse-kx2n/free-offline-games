@@ -1,5 +1,5 @@
 /* Money Tycoon: Commercial Empire — pure simulation engine.
-   commercial-empire-1 · Council Build 04. No DOM, deterministic RNG.
+   commercial-empire-1 · lantern-lane-1 expansion · Council Build 04. No DOM, deterministic RNG.
    Stock has one authoritative location: supplier truck, warehouse,
    player/stocker crate, shelf, customer basket, or sold. */
 (function (global) {
@@ -8,7 +8,8 @@
   var SAVE_KEY = 'money-tycoon-district-save-v1';
   var BACKUP_KEY = 'money-tycoon-district-save-v1-backup';
   var OLD_SAVE_KEY = 'money-tycoon-save-v1';
-  var WORLD = { w: 1680, h: 1050, streetY: 565 };
+  var WORLD = { w: 1680, h: 1600, streetY: 565, streetY2: 1170 };
+  var DISTRICT2_COST = 4000;
 
   var PRODUCTS = {
     bread:  { id:'bread',  biz:'grocery',  name:'Bread',  icon:'🍞', cost:2,  price:6 },
@@ -18,20 +19,46 @@
     pastry: { id:'pastry', biz:'cafe',     name:'Pastry', icon:'🥐', cost:3,  price:12 },
     tea:    { id:'tea',    biz:'cafe',     name:'Tea',    icon:'🍵', cost:1.5,price:8 },
     parts:  { id:'parts',  biz:'workshop', name:'Parts',  icon:'⚙️', cost:9,  price:22 },
-    gadget: { id:'gadget', biz:'workshop', name:'Gadget', icon:'🔧', cost:0,  price:55, made:true }
+    gadget: { id:'gadget', biz:'workshop', name:'Gadget', icon:'🔧', cost:0,  price:55, made:true },
+    sourdough:{ id:'sourdough',biz:'bakery', name:'Sourdough',icon:'🍞',cost:3,  price:11 },
+    muffin: { id:'muffin', biz:'bakery',   name:'Muffin', icon:'🧁', cost:2.5,price:9 },
+    cake:   { id:'cake',   biz:'bakery',   name:'Cake',   icon:'🍰', cost:6,  price:20 },
+    plush:  { id:'plush',  biz:'toys',     name:'Plush',  icon:'🧸', cost:8,  price:26 },
+    boardgame:{id:'boardgame',biz:'toys',  name:'Board Game',icon:'🎲',cost:12,price:38 },
+    drone:  { id:'drone',  biz:'toys',     name:'Drone',  icon:'🛸', cost:25, price:75 },
+    scarf:  { id:'scarf',  biz:'clothing', name:'Scarf',  icon:'🧣', cost:6,  price:20 },
+    hat:    { id:'hat',    biz:'clothing', name:'Hat',    icon:'🎩', cost:5,  price:17 },
+    jacket: { id:'jacket', biz:'clothing', name:'Jacket', icon:'🧥', cost:18, price:55 }
+  };
+  var CUSTOMER_TYPES = {
+    local:  { id:'local',  name:'Local',  icon:'🏠', weight:3, patience:1,   basket:[1,3], pref:{grocery:1.4,bakery:1.2,cafe:1,clothing:0.7,toys:0.6,workshop:0.6} },
+    foodie: { id:'foodie', name:'Foodie', icon:'🍽️', weight:2, patience:0.85,basket:[2,4], pref:{cafe:1.7,bakery:1.8,grocery:0.9,toys:0.3,clothing:0.4,workshop:0.3} },
+    parent: { id:'parent', name:'Parent', icon:'👨‍👧', weight:2, patience:0.75,basket:[2,5], pref:{toys:1.9,grocery:1.3,bakery:1.1,clothing:1,cafe:0.6,workshop:0.4} },
+    teen:   { id:'teen',   name:'Teen',   icon:'🎧', weight:2, patience:0.7, basket:[1,2], pref:{toys:1.8,cafe:1.2,clothing:1.3,grocery:0.7,bakery:0.8,workshop:0.8} },
+    tourist:{ id:'tourist',name:'Tourist',icon:'📸', weight:1.5,patience:1.25,basket:[2,4], pref:{clothing:1.6,toys:1.3,cafe:1.3,bakery:1.2,grocery:0.6,workshop:0.7} },
+    office: { id:'office', name:'Office Worker',icon:'💼',weight:2,patience:0.6,basket:[1,2], pref:{cafe:1.8,bakery:1.3,grocery:1,workshop:0.9,clothing:0.7,toys:0.4} }
   };
   var BIZ = {
     grocery:  { id:'grocery',  name:'Midnight Grocery', icon:'🛒', plot:800,  build:400, rent:14, util:4,
-      x:110,y:110,w:420,h:320, door:{x:320,y:445}, counter:{x:320,y:360}, color:'#2e7d5b', roof:'#17452f',
+      x:110,y:110,w:420,h:320, door:{x:320,y:445}, counter:{x:320,y:360}, doorSide:'south', street:565, district:1, color:'#2e7d5b', roof:'#17452f',
       products:['bread','milk','apples'], blurb:'Everyday staples, steady footfall, thin margins.' },
     cafe:     { id:'cafe',     name:'Lantern Café', icon:'☕', plot:1500, build:700, rent:20, util:6,
-      x:1150,y:110,w:420,h:320, door:{x:1360,y:445}, counter:{x:1360,y:360}, color:'#8a5a2b', roof:'#4d2f12',
+      x:1150,y:110,w:420,h:320, door:{x:1360,y:445}, counter:{x:1360,y:360}, doorSide:'south', street:565, district:1, color:'#8a5a2b', roof:'#4d2f12',
       products:['coffee','pastry','tea'], blurb:'High margins, queue-sensitive, reputation hungry.' },
     workshop: { id:'workshop', name:'Brass Workshop', icon:'🛠️', plot:2500, build:1100, rent:24, util:8,
-      x:300,y:680,w:460,h:310, door:{x:530,y:665}, counter:{x:530,y:760}, color:'#3d5a80', roof:'#1d2f47',
-      products:['parts','gadget'], blurb:'Operator turns 2 parts into a $55 gadget.' }
+      x:300,y:680,w:460,h:310, door:{x:530,y:665}, counter:{x:530,y:760}, doorSide:'north', street:565, district:1, color:'#3d5a80', roof:'#1d2f47',
+      products:['parts','gadget'], blurb:'Operator turns 2 parts into a $55 gadget.' },
+    bakery:   { id:'bakery',   name:'Sunrise Bakery', icon:'🥖', plot:3500, build:1500, rent:26, util:8,
+      x:110,y:1240,w:420,h:310, door:{x:320,y:1225}, counter:{x:320,y:1335}, doorSide:'north', street:1170, district:2, color:'#b5651d', roof:'#5f3208',
+      products:['sourdough','muffin','cake'], blurb:'Lantern Lane: warm bread, foodies and office rushes.' },
+    toys:     { id:'toys',     name:'Starlight Toys & Tech', icon:'🧸', plot:6000, build:2600, rent:36, util:10,
+      x:650,y:1240,w:460,h:310, door:{x:880,y:1225}, counter:{x:880,y:1335}, doorSide:'north', street:1170, district:2, color:'#7b4fa6', roof:'#3d2260',
+      products:['plush','boardgame','drone'], blurb:'Lantern Lane: parents and teens, big baskets, short patience.' },
+    clothing: { id:'clothing', name:'Velvet Clothing', icon:'👗', plot:4500, build:1900, rent:30, util:8,
+      x:1150,y:1240,w:420,h:310, door:{x:1360,y:1225}, counter:{x:1360,y:1335}, doorSide:'north', street:1170, district:2, color:'#a63d63', roof:'#571c33',
+      products:['scarf','hat','jacket'], blurb:'Lantern Lane: tourists browse slowly and spend big.' }
   };
-  var WAREHOUSE = { x:650,y:120,w:380,h:300, door:{x:840,y:435}, dock:{x:840,y:475}, name:'District Warehouse' };
+  var WAREHOUSE = { x:650,y:120,w:380,h:300, door:{x:840,y:435}, dock:{x:840,y:475}, doorSide:'south', street:565, name:'District Warehouse' };
   var ROLES = {
     cashier:  { id:'cashier',  name:'Cashier',  icon:'🧾', wage:12, color:'#ffd166' },
     stocker:  { id:'stocker',  name:'Stocker',  icon:'📦', wage:11, color:'#7bd88f' },
@@ -50,8 +77,11 @@
     { id:'m8', name:'Second Business', desc:'Own 2 businesses', reward:600, check:function(s){return ownedCount(s)>=2;} },
     { id:'m9', name:'Full Team', desc:'Employ 4 workers', reward:700, check:function(s){return s.workers.length>=4;} },
     { id:'m10', name:'Good Name', desc:'Reach 65 reputation', reward:800, check:function(s){return s.reputation>=65;} },
-    { id:'m11', name:'Whole District', desc:'Own all 3 businesses', reward:1500, check:function(s){return ownedCount(s)>=3;} },
-    { id:'m12', name:'Commercial Empire', desc:'Earn $25,000 lifetime revenue', reward:3000, check:function(s){return s.stats.revenue>=25000;} }
+    { id:'m11', name:'Whole District', desc:'Own 3 businesses', reward:1500, check:function(s){return ownedCount(s)>=3;} },
+    { id:'m12', name:'Commercial Empire', desc:'Earn $25,000 lifetime revenue', reward:3000, check:function(s){return s.stats.revenue>=25000;} },
+    { id:'m13', name:'Lantern Lane', desc:'Unlock the second street', reward:1000, check:function(s){return !!s.district2;} },
+    { id:'m14', name:'Six-Shop Empire', desc:'Own all 6 businesses', reward:4000, check:function(s){return ownedCount(s)>=6;} },
+    { id:'m15', name:'People Person', desc:'Talk to / serve 15 customers up close', reward:600, check:function(s){return (s.stats.talks||0)>=15;} }
   ];
   function ownedCount(s){ return Object.keys(BIZ).filter(function(k){return s.biz[k].owned;}).length; }
   function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
@@ -73,10 +103,10 @@
       rngState:(opts.seed||1234567)>>>0, nextId:1,
       player:{x:840,y:565,dir:1,carry:null,speed:235},
       warehouse:{stock:emptyStock(),level:1},
-      biz:{grocery:newBiz('grocery'),cafe:newBiz('cafe'),workshop:newBiz('workshop')},
+      biz:{grocery:newBiz('grocery'),cafe:newBiz('cafe'),workshop:newBiz('workshop'),bakery:newBiz('bakery'),toys:newBiz('toys'),clothing:newBiz('clothing')}, district2:opts.mode==='sandbox', ambient:[], proxT:0, ambientT:1,
       workers:[], customers:[], trucks:[], orders:[], ledger:[], events:[],
       missionsClaimed:{}, marquee:0, offlineClaim:{token:'',lastAt:0}, emergencyAt:-9999, spawnT:2, wageT:60, rentT:60,
-      stats:{served:0,lost:0,revenue:0,collected:0,deliveries:0,stocked:0,ordered:0,wages:0,rent:0,produced:0,playSec:0},
+      stats:{served:0,lost:0,revenue:0,collected:0,deliveries:0,stocked:0,ordered:0,wages:0,rent:0,produced:0,playSec:0,talks:0,autoCollected:0,autoStocked:0,unloadHelp:0},
       settings:{sfx:0.8,amb:0.5,shake:true,muted:false},
       createdAt:opts.now||0,lastSeen:opts.now||0,migrated:false,offlineNote:'' };
     if(s.mode==='sandbox'){ Object.keys(BIZ).forEach(function(k){s.biz[k].owned=true;s.biz[k].built=true;}); }
@@ -104,7 +134,13 @@
   function unitPrice(s,b,prod){ var tier=[0.85,1,1.2][b.priceTier]||1;
     return Math.round(PRODUCTS[prod].price*tier*priceMult(s)*100)/100; } // tier*marquee max 2.34x, under x8 hard cap
 
+  function unlockDistrict(s){ if(s.district2) return {ok:false,why:'Lantern Lane already unlocked'};
+    if(ownedCount(s)<2) return {ok:false,why:'Own 2 businesses first'};
+    if(s.money<DISTRICT2_COST) return {ok:false,why:'Need '+moneyFmt(DISTRICT2_COST)+' to unlock Lantern Lane'};
+    ledger(s,-DISTRICT2_COST,'unlock-district'); s.district2=true;
+    event(s,'district',{x:840,y:WORLD.streetY2}); checkMissions(s); return {ok:true,cost:DISTRICT2_COST}; }
   function buyPlot(s,id){ var b=s.biz[id],d=BIZ[id]; if(!b||b.owned) return {ok:false,why:'Already owned'};
+    if(d.district===2&&!s.district2) return {ok:false,why:'Unlock Lantern Lane first (Build panel)'};
     if(s.money<d.plot) return {ok:false,why:'Need '+moneyFmt(d.plot)};
     ledger(s,-d.plot,'buy-plot',id); b.owned=true; event(s,'buy',{biz:id}); checkMissions(s); return {ok:true}; }
   function buildBiz(s,id){ var b=s.biz[id],d=BIZ[id]; if(!b.owned) return {ok:false,why:'Buy the plot first'};
@@ -165,12 +201,12 @@
   function hire(s,role,bizId){
     if(!ROLES[role]||!s.biz[bizId]||!s.biz[bizId].built) return {ok:false,why:'Build that business first'};
     if(role==='operator'&&bizId!=='workshop') return {ok:false,why:'Operators work in the workshop'};
-    if(s.workers.length>=12) return {ok:false,why:'Crew cap 12'};
+    if(s.workers.length>=18) return {ok:false,why:'Crew cap 18'};
     var fee=ROLES[role].wage*4;
     if(s.money<fee) return {ok:false,why:'Signing fee '+moneyFmt(fee)};
     ledger(s,-fee,'hire-fee',bizId);
     var w={id:s.nextId++,role:role,biz:bizId,name:pick(s,NAMES),x:BIZ[bizId].door.x+rrange(s,-30,30),
-      y:WORLD.streetY+rrange(s,-20,20),state:'idle',tx:0,ty:0,timer:0,stuckT:0,lastX:0,lastY:0,
+      y:BIZ[bizId].street+rrange(s,-20,20),state:'idle',tx:0,ty:0,timer:0,stuckT:0,lastX:0,lastY:0,
       carry:null,reserve:'',reserveUntil:0,resting:false,workT:0,hiredAt:s.time,color:ROLES[role].color};
     w.tx=w.x; w.ty=w.y; s.workers.push(w); event(s,'hire',{role:role,biz:bizId});
     checkMissions(s); return {ok:true,worker:w};
@@ -203,6 +239,7 @@
     if(s.player.carry) return 'Carry the crate to the grocery shelves and stock it';
     if(!s.biz.grocery.open) return 'Open the grocery and welcome customers';
     if(s.workers.length===0) return 'Hire a cashier so queues move without you';
+    if(!s.district2&&ownedCount(s)>=2) return 'Unlock Lantern Lane (second street) in the Build panel — bakery, toys & clothing plots wait south';
     var m=nextMission(s); return m?('Mission: '+m.desc):'Grow the district — reputation brings customers';
   }
 
@@ -223,7 +260,7 @@
       }
       out.push({x:b.x,y:b.y,w:t,h:b.h}); out.push({x:b.x+b.w-t,y:b.y,w:t,h:b.h});
     }
-    building(BIZ.grocery,'south'); building(BIZ.cafe,'south'); building(BIZ.workshop,'north');
+    Object.keys(BIZ).forEach(function(id){ building(BIZ[id],BIZ[id].doorSide); });
     building(WAREHOUSE,'south');
     return out;
   }
@@ -244,18 +281,20 @@
     collide(p,14); return dist(p,{x:tx,y:ty})<10;
   }
 
-  var BUILDINGS=[{id:'grocery',x:BIZ.grocery.x,y:BIZ.grocery.y,w:BIZ.grocery.w,h:BIZ.grocery.h,out:{x:BIZ.grocery.door.x,y:BIZ.grocery.door.y+55},doorIn:{x:BIZ.grocery.door.x,y:BIZ.grocery.y+BIZ.grocery.h-28}},
-    {id:'cafe',x:BIZ.cafe.x,y:BIZ.cafe.y,w:BIZ.cafe.w,h:BIZ.cafe.h,out:{x:BIZ.cafe.door.x,y:BIZ.cafe.door.y+55},doorIn:{x:BIZ.cafe.door.x,y:BIZ.cafe.y+BIZ.cafe.h-28}},
-    {id:'workshop',x:BIZ.workshop.x,y:BIZ.workshop.y,w:BIZ.workshop.w,h:BIZ.workshop.h,out:{x:BIZ.workshop.door.x,y:BIZ.workshop.door.y-55},doorIn:{x:BIZ.workshop.door.x,y:BIZ.workshop.y+28}},
-    {id:'warehouse',x:WAREHOUSE.x,y:WAREHOUSE.y,w:WAREHOUSE.w,h:WAREHOUSE.h,out:{x:WAREHOUSE.door.x,y:WAREHOUSE.door.y+55},doorIn:{x:WAREHOUSE.door.x,y:WAREHOUSE.y+WAREHOUSE.h-28}}];
+  var BUILDINGS=Object.keys(BIZ).map(function(id){ var d=BIZ[id], south=d.doorSide==='south';
+      return {id:id,x:d.x,y:d.y,w:d.w,h:d.h,street:d.street,
+        out:{x:d.door.x,y:d.door.y+(south?55:-55)},
+        doorIn:{x:d.door.x,y:south?d.y+d.h-28:d.y+28}}; })
+    .concat([{id:'warehouse',x:WAREHOUSE.x,y:WAREHOUSE.y,w:WAREHOUSE.w,h:WAREHOUSE.h,street:565,
+      out:{x:WAREHOUSE.door.x,y:WAREHOUSE.door.y+55},doorIn:{x:WAREHOUSE.door.x,y:WAREHOUSE.y+WAREHOUSE.h-28}}]);
   function zoneOf(pt){ for(var i=0;i<BUILDINGS.length;i++){ var b=BUILDINGS[i];
     if(pt.x>b.x&&pt.x<b.x+b.w&&pt.y>b.y&&pt.y<b.y+b.h) return b; } return null; }
   function navMove(s,p,tx,ty,speed,dt){
     var key=Math.round(tx/24)+':'+Math.round(ty/24);
     if(p._navKey!==key||!p._path||!p._path.length){
       var from=zoneOf(p), to=zoneOf({x:tx,y:ty}), path=[];
-      if(from&&(!to||to.id!==from.id)){ path.push(from.doorIn,from.out,{x:from.out.x,y:WORLD.streetY}); }
-      if(to&&(!from||from.id!==to.id)){ path.push({x:to.out.x,y:WORLD.streetY},to.out,to.doorIn); }
+      if(from&&(!to||to.id!==from.id)){ path.push(from.doorIn,from.out,{x:from.out.x,y:from.street}); }
+      if(to&&(!from||from.id!==to.id)){ path.push({x:to.out.x,y:to.street},to.out,to.doorIn); }
       path.push({x:tx,y:ty}); p._path=path; p._navKey=key;
     }
     while(p._path.length>1&&dist(p,p._path[0])<16) p._path.shift();
@@ -266,7 +305,7 @@
   }
   function shelfPoint(id,prod){ var b=BIZ[id], i=b.products.indexOf(prod);
     return {x:b.x+80+i*((b.w-160)/Math.max(1,b.products.length-1||1)), y:b.y+105}; }
-  function queueSpot(id,index){ var b=BIZ[id], south=id!=='workshop';
+  function queueSpot(id,index){ var b=BIZ[id], south=b.doorSide==='south';
     return {x:b.counter.x+((index%3)-1)*34, y:b.counter.y+(south?52+Math.floor(index/3)*36:-52-Math.floor(index/3)*36)}; }
 
   /* ---- customers ---- */
@@ -274,14 +313,21 @@
     var b=s.biz[k]; return b.built&&b.open&&shelfTotal(b)>0; }); }
   function spawnCustomer(s){
     var options=openStocked(s); if(!options.length) return null;
+    var types=Object.keys(CUSTOMER_TYPES);
+    var tw=types.reduce(function(a,k){return a+CUSTOMER_TYPES[k].weight;},0), troll=rng(s)*tw, type=types[0];
+    for(var ti=0;ti<types.length;ti++){ troll-=CUSTOMER_TYPES[types[ti]].weight; if(troll<=0){type=types[ti];break;} }
+    var ct=CUSTOMER_TYPES[type];
+    var base={grocery:1.15,cafe:0.85,workshop:0.55,bakery:1,toys:0.8,clothing:0.75};
     var weights=options.map(function(k){ var b=s.biz[k];
-      return Math.max(0.15,(0.5+s.reputation/100)*(1.25-b.priceTier*0.25)*(k==='cafe'?0.85:k==='workshop'?0.55:1.15)); });
+      return Math.max(0.08,(0.5+s.reputation/100)*(1.25-b.priceTier*0.25)*(base[k]||1)*((ct.pref[k]||0.4))); });
     var total=weights.reduce(function(a,w){return a+w;},0), roll=rng(s)*total, chosen=options[0];
     for(var i=0;i<options.length;i++){ roll-=weights[i]; if(roll<=0){chosen=options[i];break;} }
-    var fromLeft=rng(s)<0.5;
-    var c={id:s.nextId++,biz:chosen,x:fromLeft?-20:WORLD.w+20,y:WORLD.streetY+rrange(s,-36,36),
-      state:'toDoor',basket:{},basketQty:0,patience:rrange(s,38,70)*(s.workers.some(function(w){return w.role==='manager'&&w.biz===chosen&&!w.resting;})?1.35:1),
-      timer:0,stuckT:0,color:pick(s,['#f4a261','#90e0a8','#8ecae6','#ffb3c7','#e9c46a','#cdb4db']),dir:fromLeft?1:-1,prod:''};
+    var fromLeft=rng(s)<0.5, street=BIZ[chosen].street;
+    var c={id:s.nextId++,biz:chosen,type:type,name:pick(s,NAMES),x:fromLeft?-20:WORLD.w+20,y:street+rrange(s,-36,36),
+      state:'toDoor',basket:{},basketQty:0,
+      patience:rrange(s,38,70)*ct.patience*(s.workers.some(function(w){return w.role==='manager'&&w.biz===chosen&&!w.resting;})?1.35:1),
+      timer:0,stuckT:0,color:pick(s,['#f4a261','#90e0a8','#8ecae6','#ffb3c7','#e9c46a','#cdb4db']),dir:fromLeft?1:-1,prod:'',
+      bobPhase:rng(s)*6.28,greeted:false,talkAt:-99};
     s.customers.push(c); return c;
   }
   function returnBasket(s,c){ var b=s.biz[c.biz];
@@ -302,7 +348,7 @@
       if(!c.prod||b.stock[c.prod]<=0) c.prod=pick(s,avail);
       var sp=shelfPoint(c.biz,c.prod);
       if(navMove(s,c,sp.x,sp.y+44,135,dt)){
-        var want=1+Math.floor(rng(s)*3), got=0;
+        var br=(CUSTOMER_TYPES[c.type]||CUSTOMER_TYPES.local).basket; var want=br[0]+Math.floor(rng(s)*(br[1]-br[0]+1)), got=0;
         // basket from shelf stock only — never sell unpossessed items
         var order=avail.slice().sort(function(){return rng(s)-0.5;});
         for(var i=0;i<order.length&&got<want;i++){ var take=Math.min(b.stock[order[i]],want-got);
@@ -320,10 +366,10 @@
       if(c.patience<=0){ b.lost++; s.stats.lost++; s.reputation=clamp(s.reputation-1.2,0,100);
         event(s,'walkout',{biz:c.biz}); customerLeave(s,c,false); }
     }
-    else if(c.state==='checkout'){ navMove(s,c,d.counter.x,d.counter.y+(c.biz==='workshop'?-46:46),130,dt); }
+    else if(c.state==='checkout'){ navMove(s,c,d.counter.x,d.counter.y+(d.doorSide==='south'?46:-46),130,dt); }
     else if(c.state==='leave'){
       var exitX=c.x<WORLD.w/2?-30:WORLD.w+30;
-      if(navMove(s,c,exitX,WORLD.streetY,165,dt)) c.state='gone';
+      if(navMove(s,c,exitX,d.street,165,dt)) c.state='gone';
     }
     if(c.timer>240&&c.state!=='gone') customerLeave(s,c,false); // watchdog
   }
@@ -355,7 +401,7 @@
         b.till=Math.round((b.till+total)*100)/100; b.revenue+=total; b.served++;
         s.stats.revenue+=total; s.stats.served++;
         s.reputation=clamp(s.reputation+0.25,0,100);
-        event(s,'sale',{biz:id,amount:total,x:BIZ[id].counter.x,y:BIZ[id].counter.y});
+        event(s,'sale',{biz:id,amount:total,x:BIZ[id].counter.x,y:BIZ[id].counter.y,customer:active.type});
         active.basket={}; active.basketQty=0; active.state='leave'; active.timer=0;
         checkMissions(s);
       }
@@ -365,8 +411,8 @@
   /* ---- workers ---- */
   function workerTarget(s,w){
     var d=BIZ[w.biz], b=s.biz[w.biz];
-    if(w.resting) return {x:d.door.x,y:WORLD.streetY+40,state:'rest'};
-    if(w.role==='cashier') return {x:d.counter.x+52,y:d.counter.y+(w.biz==='workshop'?-8:8),state:'work'};
+    if(w.resting) return {x:d.door.x,y:d.street+40,state:'rest'};
+    if(w.role==='cashier') return {x:d.counter.x+52,y:d.counter.y+(d.doorSide==='south'?-8:8),state:'work'};
     if(w.role==='manager') return {x:d.x+d.w/2+Math.sin(s.time/7+w.id)*90,y:d.y+d.h/2+40,state:'work'};
     if(w.role==='operator') return {x:d.x+120,y:d.y+180,state:'work'};
     // stocker
@@ -424,7 +470,7 @@
     // anti-stuck watchdog: repath via street
     if(dist(before,w)<0.2&&w.state!=='work'&&w.state!=='rest'&&w.timer<=0){
       w.stuckT+=dt;
-      if(w.stuckT>4){ w.stuckT=0; w.state='recover'; w.y+= (w.y<WORLD.streetY?26:-26); collide(w,14);
+      if(w.stuckT>4){ w.stuckT=0; w.state='recover'; w.y+= (w.y<BIZ[w.biz].street?26:-26); collide(w,14);
         event(s,'recover',{worker:w.id}); if(w.role==='stocker'&&!w.carry) w.state='idle'; }
     } else w.stuckT=0;
   }
@@ -446,6 +492,73 @@
           t.cargo=null; t.state='leave'; checkMissions(s); } }
       else if(t.state==='leave'){ t.x+=220*dt; if(t.x>WORLD.w+90) s.trucks.splice(j,1); }
     }
+  }
+
+  /* ---- proximity auto-interact: walk near = it happens ---- */
+  function carrySpeedFactor(s){ return s.player.carry?Math.max(0.62,1-s.player.carry.qty*0.02):1; }
+  function serveCustomer(s,customerId){
+    var c=s.customers.find(function(x){return x.id===customerId;});
+    if(!c||(c.state!=='queue'&&c.state!=='checkout')) return {ok:false,why:'No customer waiting there'};
+    if(dist(s.player,c)>190) return {ok:false,why:'Walk closer to serve'};
+    if(s.time-(c.talkAt||-99)<15) return {ok:false,why:c.name+' is happy already 💬'};
+    c.talkAt=s.time; c.greeted=true; c.patience+=22;
+    if(c.state==='checkout') c.timer+=0.9; // you ring them up faster, in person
+    s.stats.talks++; s.reputation=clamp(s.reputation+0.15,0,100);
+    event(s,'talk',{biz:c.biz,x:c.x,y:c.y-30,name:c.name,customer:c.type});
+    checkMissions(s); return {ok:true,name:c.name};
+  }
+  function helpUnload(s){
+    var t=s.trucks.find(function(x){return x.state==='unload'&&dist(s.player,x)<210;});
+    if(!t) return {ok:false,why:'No truck unloading nearby'};
+    t.timer=Math.max(0.05,t.timer-1.2); s.stats.unloadHelp++;
+    event(s,'unload-help',{x:t.x,y:t.y-50}); return {ok:true};
+  }
+  function proximityTick(s,dt){
+    s.proxT=(s.proxT||0)-dt; if(s.proxT>0) return; s.proxT=0.25;
+    var pl=s.player;
+    // auto-collect till
+    Object.keys(BIZ).forEach(function(id){ var b=s.biz[id];
+      if(b.built&&b.till>=1&&dist(pl,BIZ[id].counter)<115){
+        var amt=b.till; b.till=0; ledger(s,amt,'collect-revenue',id);
+        s.stats.collected+=amt; s.stats.autoCollected+=amt;
+        event(s,'collect',{biz:id,amount:amt,auto:true,x:BIZ[id].counter.x,y:BIZ[id].counter.y-30});
+        checkMissions(s); } });
+    // auto-stock shelves from carried crate
+    if(pl.carry){ var home=PRODUCTS[pl.carry.prod].biz, sp=shelfPoint(home,pl.carry.prod);
+      if(s.biz[home].built&&dist(pl,sp)<140){ var r=stockShelf(s,home);
+        if(r.ok){ s.stats.autoStocked+=r.put;
+          event(s,'autostock',{biz:home,prod:pl.carry?pl.carry.prod:'',qty:r.put,x:sp.x,y:sp.y-40}); } } }
+    // auto-take the most-needed crate at the warehouse door
+    if(!pl.carry&&dist(pl,WAREHOUSE.door)<95){
+      var best=null,bestScore=1e9;
+      Object.keys(BIZ).forEach(function(id){ if(!s.biz[id].built) return;
+        BIZ[id].products.forEach(function(p){ if(PRODUCTS[p].made||s.warehouse.stock[p]<=0) return;
+          var score=s.biz[id].stock[p]; if(score<bestScore){bestScore=score;best=p;} }); });
+      if(best&&shelfTotal(s.biz[PRODUCTS[best].biz])<shelfCap(s,s.biz[PRODUCTS[best].biz])){
+        var tr=takeCrate(s,best,12);
+        if(tr.ok) event(s,'autocrate',{prod:best,qty:tr.qty,x:WAREHOUSE.door.x,y:WAREHOUSE.door.y-30}); } }
+    // greet queued customers you walk past (once each): patience + feedback
+    s.customers.forEach(function(c){
+      if(!c.greeted&&(c.state==='queue'||c.state==='checkout')&&dist(pl,c)<85){
+        c.greeted=true; c.patience+=7;
+        event(s,'greet',{biz:c.biz,x:c.x,y:c.y-34,name:c.name,customer:c.type}); } });
+    // help unload a supplier truck by standing at the dock
+    s.trucks.forEach(function(t){
+      if(t.state==='unload'&&dist(pl,t)<170){ t.timer-=0.45; // ~2.8x unload speed
+        if(!t.helped){ t.helped=true; s.stats.unloadHelp++;
+          event(s,'unload-help',{x:t.x,y:t.y-50}); } } });
+  }
+  function updateAmbient(s,dt){
+    if(!Array.isArray(s.ambient)) s.ambient=[];
+    s.ambientT=(s.ambientT||0)-dt;
+    if(s.ambientT<=0){ s.ambientT=rrange(s,2,5);
+      if(s.ambient.length<7){ var lane2=s.district2&&rng(s)<0.4, fromLeft=rng(s)<0.5;
+        s.ambient.push({id:s.nextId++,x:fromLeft?-30:WORLD.w+30,
+          y:(lane2?WORLD.streetY2:WORLD.streetY)+rrange(s,-44,44),dir:fromLeft?1:-1,
+          speed:rrange(s,55,95),bobPhase:rng(s)*6.28,
+          color:pick(s,['#5b6b8c','#7a6a8c','#5c7a6a','#8c7a5b'])}); } }
+    s.ambient.forEach(function(a){ a.x+=a.dir*a.speed*dt; });
+    s.ambient=s.ambient.filter(function(a){return a.x>-60&&a.x<WORLD.w+60;});
   }
 
   /* ---- economy ticks ---- */
@@ -486,7 +599,7 @@
     s.dayT=(s.dayT+dt/360)%1; // 6-minute day
     if(input&&(input.x||input.y)){
       var len=Math.sqrt(input.x*input.x+input.y*input.y)||1;
-      var sp=s.player.speed*(s.player.carry?0.82:1);
+      var sp=s.player.speed*carrySpeedFactor(s); // crate weight slows you
       s.player.x+=input.x/len*sp*dt; s.player.y+=input.y/len*sp*dt;
       if(Math.abs(input.x)>0.1) s.player.dir=input.x>0?1:-1;
       collide(s.player,15); s.player.x=clamp(s.player.x,24,WORLD.w-24);
@@ -497,6 +610,7 @@
     s.customers.forEach(function(c){updateCustomer(s,c,dt);});
     processCheckouts(s,dt);
     s.customers=s.customers.filter(function(c){return c.state!=='gone';});
+    proximityTick(s,dt); updateAmbient(s,dt);
     s.spawnT-=dt;
     if(s.spawnT<=0){ spawnCustomer(s);
       var demand=0.6+s.reputation/70+(ownedCount(s)-1)*0.25;
@@ -520,7 +634,7 @@
       var cashiers=s.workers.filter(function(w){return w.role==='cashier'&&w.biz===id;}).length;
       var throughput=cashiers?cashiers*9:2; // customers/min bottleneck
       var demand=(0.6+s.reputation/70)*8;
-      var sales=Math.min(throughput,demand)*mins*0.35; // 35% efficiency
+      var sales=Math.min(throughput,demand)*mins*0.25; // 25% efficiency (<=25% of active net)
       var stockValue=BIZ[id].products.reduce(function(a,p){return a+b.stock[p]*unitPrice(s,b,p);},0);
       var avgPrice=stockValue/Math.max(1,shelfTotal(b));
       var units=Math.min(shelfTotal(b),Math.floor(sales*2));
@@ -535,7 +649,7 @@
     costs+=s.workers.reduce(function(a,w){return a+ROLES[w.role].wage;},0)*mins;
     gross=Math.round(gross); costs=Math.round(costs);
     // Grok: offline net <=25% of active-play net over same period
-    var activeNetPerMin=Math.max(0,gross/Math.max(1,mins)/0.35-costs/Math.max(1,mins));
+    var activeNetPerMin=Math.max(0,gross/Math.max(1,mins)/0.25-costs/Math.max(1,mins));
     var netCap=Math.round(0.25*activeNetPerMin*mins);
     if(gross-costs>netCap) gross=costs+netCap;
     costs=Math.min(costs,gross+400); // offline can sting, never bankrupt
@@ -563,8 +677,9 @@
     try{
       s.money=+raw.money||0; s.reputation=clamp(+raw.reputation||50,0,100);
       s.time=+raw.time||0; s.dayT=clamp(+raw.dayT||0.35,0,1); s.nextId=+raw.nextId||1;
-      s.marquee=clamp(raw.marquee|0,0,3); s.migrated=!!raw.migrated;
+      s.marquee=clamp(raw.marquee|0,0,3); s.migrated=!!raw.migrated; s.district2=!!raw.district2; s.ambient=[];
       s.player=Object.assign(s.player,raw.player||{});
+      if(s.player.carry&&!PRODUCTS[s.player.carry.prod]) s.player.carry=null;
       s.warehouse.level=clamp((raw.warehouse&&raw.warehouse.level)|0||1,1,3);
       Object.keys(PRODUCTS).forEach(function(p){
         s.warehouse.stock[p]=Math.max(0,Math.floor((raw.warehouse&&raw.warehouse.stock&&raw.warehouse.stock[p])||0)); });
@@ -575,7 +690,7 @@
         b.served=rb.served|0; b.lost=rb.lost|0;
         Object.keys(PRODUCTS).forEach(function(p){ b.stock[p]=Math.max(0,Math.floor((rb.stock&&rb.stock[p])||0)); }); });
       s.workers=(Array.isArray(raw.workers)?raw.workers:[]).filter(function(w){
-        return w&&ROLES[w.role]&&BIZ[w.biz]; }).slice(0,12).map(function(w){
+        return w&&ROLES[w.role]&&BIZ[w.biz]; }).slice(0,18).map(function(w){
         return Object.assign({state:'idle',timer:0,stuckT:0,workT:0,carry:null,reserve:'',resting:false},w); });
       s.ledger=Array.isArray(raw.ledger)?raw.ledger.slice(-240):[];
       s.missionsClaimed=(raw.missionsClaimed&&typeof raw.missionsClaimed==='object')?raw.missionsClaimed:{};
@@ -650,7 +765,7 @@
   }
 
   var api={MARKER:MARKER,SAVE_KEY:SAVE_KEY,BACKUP_KEY:BACKUP_KEY,OLD_SAVE_KEY:OLD_SAVE_KEY,
-    WORLD:WORLD,PRODUCTS:PRODUCTS,BIZ:BIZ,WAREHOUSE:WAREHOUSE,ROLES:ROLES,MISSIONS:MISSIONS,
+    WORLD:WORLD,PRODUCTS:PRODUCTS,BIZ:BIZ,WAREHOUSE:WAREHOUSE,ROLES:ROLES,MISSIONS:MISSIONS,CUSTOMER_TYPES:CUSTOMER_TYPES,DISTRICT2_COST:DISTRICT2_COST,
     createState:createState,buyPlot:buyPlot,buildBiz:buildBiz,upgradeBiz:upgradeBiz,
     upgradeWarehouse:upgradeWarehouse,toggleOpen:toggleOpen,setPriceTier:setPriceTier,buyMarquee:buyMarquee,
     placeOrder:placeOrder,takeCrate:takeCrate,stockShelf:stockShelf,returnCrate:returnCrate,
@@ -661,7 +776,7 @@
     warehouseCap:warehouseCap,warehouseTotal:warehouseTotal,pendingUnits:pendingUnits,
     unitPrice:unitPrice,priceMult:priceMult,moneyFmt:moneyFmt,totalStockUnits:totalStockUnits,
     shelfPoint:shelfPoint,queueSpot:queueSpot,ownedCount:ownedCount,bizProfitPerMin:bizProfitPerMin,
-    checkoutSpeed:checkoutSpeed,WALLS:WALLS,workerEfficiency:workerEfficiency,effectivePriceMult:effectivePriceMult,recoverTreasury:recoverTreasury,claimOffline:claimOffline,reconcileOrders:reconcileOrders};
+    checkoutSpeed:checkoutSpeed,WALLS:WALLS,unlockDistrict:unlockDistrict,serveCustomer:serveCustomer,helpUnload:helpUnload,proximityTick:proximityTick,carrySpeedFactor:carrySpeedFactor,workerEfficiency:workerEfficiency,effectivePriceMult:effectivePriceMult,recoverTreasury:recoverTreasury,claimOffline:claimOffline,reconcileOrders:reconcileOrders};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   global.MoneyTycoonEngine=api;
 })(typeof window!=='undefined'?window:globalThis);

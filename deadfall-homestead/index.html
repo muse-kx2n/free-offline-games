@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Deadfall Homestead — Free Offline Games</title><meta name="theme-color" content="#101a12">
+<link rel="stylesheet" href="style.css"></head><body>
+<canvas id="game"></canvas>
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill" id="dayPill">☀️ Day 1 · 08:00</div>
+    <div class="pill" id="zonePill">🏡 Homestead</div>
+    <div class="pill" id="coinPill">🪙 40</div>
+    <button class="iconbtn" id="btnMute">🔊</button>
+    <button class="iconbtn" id="btnPause">⏸️</button>
+  </div>
+  <div id="bars">
+    <div class="bar"><span>❤️</span><div class="track"><div id="barHp" class="fill hp"></div></div></div>
+    <div class="bar"><span>🍗</span><div class="track"><div id="barHunger" class="fill hunger"></div></div></div>
+    <div class="bar"><span>💧</span><div class="track"><div id="barThirst" class="fill thirst"></div></div></div>
+    <div class="bar"><span>⚡</span><div class="track"><div id="barEnergy" class="fill energy"></div></div></div>
+  </div>
+  <div id="quest"></div><div id="hint" class="hidden"></div><div id="toast"></div>
+  <canvas id="minimap" width="120" height="90"></canvas>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <button id="btnAction">✋<span>USE</span></button>
+  <button id="btnAttack">⚔️<span>FIGHT</span></button>
+  <div id="dock">
+    <button data-panel="inv">🎒<span>Pack</span></button>
+    <button data-panel="craft">🛠️<span>Craft</span></button>
+    <button data-panel="build">🏗️<span>Build</span></button>
+    <button data-panel="map">🗺️<span>Map</span></button>
+    <button data-panel="quests">📜<span>Story</span></button>
+    <button data-panel="trader">🧔<span>Trader</span></button>
+  </div>
+</div>
+<div id="menu"><div class="card">
+  <div class="logo">🏡🧟🌲</div><h1>DEADFALL<br>HOMESTEAD</h1>
+  <p class="tag">The world fell quiet. You didn't.<br>Chop, scavenge, build walls, craft weapons,<br>explore <b>7 connected zones</b> — forest, town, farm,<br>harbour, bunker and the freezing snowfield.<br><b>Survive the nights. Rebuild a home.</b></p>
+  <button class="big" id="btnPlay">▶ &nbsp;ENTER THE HOMESTEAD</button>
+  <button class="ghost" id="btnHow">📖 How to play</button>
+  <button class="ghost" id="btnReset">🗑️ New survivor (reset)</button>
+  <p class="fine">Free Offline Games · earned coins only · saves on this device</p>
+</div></div>
+<div id="sheet" class="hidden"><div class="sheetCard">
+  <div class="sheetHead"><h2 id="sheetTitle"></h2><button class="iconbtn" id="btnCloseSheet">✖️</button></div>
+  <div id="sheetBody"></div></div></div>
+<div id="pause" class="hidden"><div class="card small"><h2>⏸️ Paused</h2><p id="pauseStats"></p>
+  <button class="big" id="btnResume">▶ Resume</button>
+  <button class="ghost" id="btnSleep">🛏️ Sleep (needs bed, at home)</button>
+  <button class="ghost" id="btnMenu">🏠 Main menu</button></div></div>
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body></html>

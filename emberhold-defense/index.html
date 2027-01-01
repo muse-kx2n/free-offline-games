@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Emberhold Defense — Free Offline Games</title>
+<meta name="description" content="Emberhold Defense: tower defense across four worlds — forest, desert, frost and volcano. 24 story levels, 7 towers with specialisations, a hero, abilities, bosses and endless mode. Free, offline, no sign-up.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <a id="back" href="../arcade/" aria-label="Back to arcade">‹ Arcade</a>
+    <div id="title">🏰 Emberhold Defense</div>
+    <div id="wallet"><span id="stars-total">⭐ 0/72</span></div>
+  </header>
+
+  <!-- MENU -->
+  <section id="screen-menu" class="screen">
+    <div id="hero-banner">
+      <h1>Emberhold Defense</h1>
+      <p id="story-line">The Ashen Horde is coming for the Ember Heart. Build towers, command Seraphine the Ember Warden, and hold every road across four worlds.</p>
+      <div id="menu-actions">
+        <button id="btn-continue" class="btn big">▶ Continue campaign</button>
+        <button id="btn-how" class="btn alt">📖 How to play</button>
+        <button id="btn-sound" class="btn alt" aria-label="Toggle sound">🔊</button>
+      </div>
+    </div>
+    <div id="worlds"></div>
+    <footer>Free Offline Games · designed by Muse + ChatGPT + Grok for G · works offline</footer>
+  </section>
+
+  <!-- GAME -->
+  <section id="screen-game" class="screen hidden">
+    <div id="hud">
+      <button id="btn-quit" class="hud-btn" aria-label="Back to map">‹ Map</button>
+      <div id="hud-level">Level 1</div>
+      <div class="hud-stat">🪙 <span id="hud-gold">0</span></div>
+      <div class="hud-stat">❤️ <span id="hud-lives">20</span></div>
+      <div class="hud-stat">🌊 <span id="hud-wave">0/8</span></div>
+      <button id="btn-speed" class="hud-btn" aria-label="Game speed">▶ 1×</button>
+      <button id="btn-pause" class="hud-btn" aria-label="Pause">⏸</button>
+    </div>
+    <div id="game-wrap">
+      <div id="board-wrap"><canvas id="board" width="960" height="600"></canvas>
+        <div id="banner" class="hidden"></div>
+      </div>
+      <aside id="side">
+        <button id="btn-wave" class="btn big wave">⚔️ Send wave 1</button>
+        <div id="wave-preview"></div>
+        <h3>Build tower</h3>
+        <div id="shop"></div>
+        <h3>Abilities</h3>
+        <div id="abilities"></div>
+        <div id="selected" class="hidden"></div>
+        <p id="tip">Tap a tower card, then tap a tile to build. Tap Seraphine's destination to move her. Tap a placed tower to upgrade it.</p>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<div id="modal-back" class="hidden"><div id="modal" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

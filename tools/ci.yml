@@ -1,0 +1,22 @@
+name: Quality Gate
+on: [push, pull_request]
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Engine tests
+        run: |
+          fail=0
+          for t in tests/*.js; do echo "== $t"; node "$t" || fail=1; done
+          exit $fail
+      - name: Manifest / stub / link / syntax gate
+        run: node tools/smoke.mjs
+      - name: Headless boot every game (console errors + tap)
+        run: |
+          npm init -y >/dev/null && npm i puppeteer-core --no-fund --no-audit
+          CHROME=$(npx -y @puppeteer/browsers install chrome-headless-shell@stable | awk '{print $2}')
+          python3 -m http.server 8931 & sleep 2
+          CHROME=$CHROME node tools/smoke.mjs --boot http://127.0.0.1:8931

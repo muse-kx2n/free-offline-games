@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Moonlight Acres — Free Offline Games</title>
+<meta name="description" content="Moonlight Acres: a farming life sim. Grow crops through four seasons, raise animals, cook, sell at market, befriend villagers and restore the village. Free, offline, no sign-up.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <a id="back" href="../arcade/" aria-label="Back to arcade">‹ Arcade</a>
+    <div id="title">🌙 Moonlight Acres</div>
+    <div id="wallet">🪙 <span id="coins">0</span></div>
+  </header>
+  <div id="hud">
+    <span id="hud-day">Day 1</span><span id="hud-season">🌱 Spring</span>
+    <span id="hud-weather">☀️</span><span id="hud-clock">06:00</span>
+    <span id="hud-area">🏡 Farm</span>
+    <span id="energy-wrap">⚡<span id="energy-bar"><i id="energy-fill"></i></span></span>
+  </div>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="prompt"></div>
+    <div id="toast" class="hidden"></div>
+    <div id="joy"><div id="joy-knob"></div></div>
+    <button id="btn-interact">✋ Use</button>
+  </div>
+  <nav id="actions">
+    <button data-act="bag">🎒 Bag</button>
+    <button data-act="shop">🛒 Market</button>
+    <button data-act="quests">📜 Quests</button>
+    <button data-act="cook">🍳 Cook</button>
+    <button data-act="build">🔨 Build</button>
+    <button data-act="help">❓ Help</button>
+    <button data-act="sound" id="btn-sound">🔊</button>
+  </nav>
+  <p id="hint">Walk with joystick / WASD. Stand by soil, animals, villagers, trees or the lake and press Use. Sleep at your house.</p>
+</div>
+<div id="modal-back" class="hidden"><div id="modal" role="dialog" aria-modal="true"></div></div>
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

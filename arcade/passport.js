@@ -26,7 +26,11 @@
     "midnight-ludo",         /* Midnight Ludo */
     "timber-empire",         /* Timber Empire */
     "candy-kingdom",        /* Sugarfall Kingdom */
-    "moondeep-delve"];      /* Moondeep Delve */        /* Sugarfall Kingdom */
+    "moondeep-delve",        /* Moondeep Delve */
+    "moonlight-acres",       /* Moonlight Acres */
+    "emberhold-defense",     /* Emberhold Defense */
+    "midnight-cards",       /* Midnight Cards */
+    "deadfall-homestead"];  /* Deadfall Homestead */       /* Midnight Cards */    /* Emberhold Defense */
   var RANKS = [[0,"Rookie"],[200,"Night Player"],[500,"Arcade Regular"],[1000,"Midnight Pro"],[2000,"Neon Legend"],[4000,"Night Champion"]];
   var MEDAL_XP = { bronze: 50, silver: 100, gold: 200 };
   var MEDAL_TOKENS = { bronze: 5, silver: 10, gold: 20 };

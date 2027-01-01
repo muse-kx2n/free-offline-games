@@ -17,3 +17,7 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;
  background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);pointer-events:auto;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;
  background:rgba(255,255,255,.75);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(20,26,14,.38) 100%);mix-blend-mode:multiply}
+.pill,#back,#quest{box-shadow:0 4px 18px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22)}
+#joy{background:radial-gradient(circle,rgba(255,255,255,.10),rgba(10,26,18,.28));box-shadow:0 8px 28px rgba(0,0,0,.35)}
+#knob{background:radial-gradient(circle at 35% 30%,#fff,#cfd8cc)}

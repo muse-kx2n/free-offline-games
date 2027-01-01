@@ -1,14 +1,19 @@
-# Timber Empire 3D Lab (timber-3d-1)
+# Timber Empire Realistic Lab (timber-3d-2 sprite pivot)
 
-Lab-tier Three.js trial. **Not** a replacement for Timber Empire 2D — opt-in
-prototype to measure whether a 3D rendering layer earns its bytes.
-Council constraints + budgets: see `docs/GRAPHICS-TECH.md` in the repo.
+G rejected the Three.js low-poly screenshot ("sooo bad", must look real
+life, not toyish/modelish). Grok council verdict: kill Timber3D realism,
+pivot 2D realistic sprite/atlas. ChatGPT emergency spec demanded a hero
+corner screenshot gate 8/10, primitives banned. The 3D v2 attempt scored
+~5/10 self-inspected, so this build pivots to 2.5D photorealistic
+generated sprites (pine, oak, log cabin, sawmill, cow, lumberjack,
+logging truck, mountain backdrop) + generated grass/forest-floor ground
+textures, y-sorted Canvas2D, soft contact shadows, parallax backdrop,
+golden-hour grade. No cones, no flat ground, no blob cows.
 
 - Walk (joystick/WASD). Walk near trees = auto-chop + auto-collect logs,
   near cows = auto-milk, near base cabin = auto-sell. No buttons.
 - Workers chop/haul to the sawmill; truck hauls planks when stocked.
 - Backpack weight slows you. Save flushes on leave (`__saveNow` + save-guard).
-- Build: `game.src.js` (imports `three`) → esbuild bundle → `game.js`
-  (classic IIFE script, **file:// APK-safe**, zero CDN/external refs).
-  Three.js 0.188.0 vendored into the bundle; MIT licence in repo docs.
+- Zero CDN/external refs, file:// APK-safe. Total ~849KB incl. sprites.
 - Engine logic is pure + node-tested (`tests/timber-3d-test.js`).
+- Sprite sources + chroma-key pipeline in the build folder (sprites-src).

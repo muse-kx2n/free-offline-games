@@ -709,15 +709,15 @@
   },
   {
    "slug": "timber-3d",
-   "title": "Timber Empire 3D Lab",
-   "genre": "World Sim 3D",
-   "hook": "Real 3D forest, auto-chop, cows",
+   "title": "Timber Empire Realistic Lab",
+   "genre": "World Sim",
+   "hook": "Photoreal forest, auto-chop, cows",
    "controls": "Joystick/WASD walk \u00b7 walk near trees/cows/base to auto-interact",
    "tier": "lab",
    "status": "beta",
    "url": "../timber-3d/",
    "icon": "icons/timber-3d.webp",
-   "sizeKB": 595,
+   "sizeKB": 849,
    "session": "10+ min",
    "players": "1 player",
    "input": "Touch + keyboard",
@@ -725,8 +725,9 @@
    "offline": true,
    "mood": "build",
    "tags": [
-    "world sim 3d",
+    "world sim",
     "lab",
+    "realistic",
     "world"
    ]
   }

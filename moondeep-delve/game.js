@@ -31,11 +31,13 @@ function startGame(state){S=state;syncPos();frozen={};floaters=[];particles=[];
  toast("Floor "+S.floor+" — "+biome().name+(S.map.bossFloor?" · ☠️ BOSS FLOOR":""));
  if(S.map.bossFloor)sfx.boss();save();requestAnimationFrame(loop);}
 function menuStats(){var s=load();
- $("menu-stats").textContent=s?("Saved delve: floor "+s.floor+" · level "+s.player.level+" · 🪙 "+s.player.gold+" · kills "+s.stats.kills):"No saved delve yet.";
- $("btn-continue").style.display=s?"block":"none";}
+ $("menu-stats").innerHTML=s?("<span>⬇️ Floor "+s.floor+"</span><span>⭐ Lv "+s.player.level+"</span><span>🪙 "+s.player.gold+"</span><span>⚔️ "+s.stats.kills+" kills</span>"):"<span>✨ Fresh delve awaits</span>";
+ $("btn-continue").style.display=s?"flex":"none";
+ $("btn-new").classList.toggle("p2-play",!s);$("btn-new").classList.toggle("alt",!!s);
+ $("btn-new").textContent=s?"⚔️ New delve":"▶ PLAY — New delve";}
 $("btn-continue").onclick=function(){var s=load();if(s)startGame(s);};
 $("btn-new").onclick=function(){startGame(E.createGame("delve-"+Date.now(),{permadeath:$("chk-perma").checked}));};
-$("btn-help").onclick=function(){$("help").classList.toggle("hidden");};
+$("btn-help").onclick=function(){if(window.p2Tut)p2Tut();};
 $("btn-sound").onclick=function(){soundOn=!soundOn;this.textContent=soundOn?"🔊":"🔇";};
 $("btn-menu2").onclick=function(){running=false;save();$("game").classList.add("hidden");
  $("menu").classList.remove("hidden");menuStats();};
@@ -273,4 +275,6 @@ function loop(t){if(!running)return;var dt=Math.min(0.05,(t-lastT)/1000);lastT=t
  update(dt);draw();requestAnimationFrame(loop);}
 setInterval(function(){if(running)save();},15000);
 menuStats();
+
+window.__saveNow=function(){try{save()}catch(e){}};/*save-guard*/
 })();

@@ -104,9 +104,9 @@
     var bar = $('traybar'); bar.innerHTML = '';
     if (!shift) {
       var b = document.createElement('button');
-      b.className = 'dish-btn needed'; b.style.fontSize = '18px'; b.style.padding = '14px 26px';
+      b.className = 'dish-btn needed p2-play';
       var plan = E.shiftPlan(state, venue);
-      b.innerHTML = '▶ Start Day ' + state.day + ' shift<small>goal ' + plan.goal + ' 🪙 · wages ' + E.wagesPerShift(state) + ' 🪙</small>';
+      b.innerHTML = '▶ PLAY — Day ' + state.day + ' shift<small>goal ' + plan.goal + ' 🪙 · wages ' + E.wagesPerShift(state) + ' 🪙</small>';
       b.onclick = startShift;
       bar.appendChild(b);
       if (state.coins < 60) {
@@ -276,14 +276,13 @@
     $('m-close').onclick = hideModal;
   }
   function helpModal() {
-    showModal('<h2>❓ How to play</h2>' +
-      '<p>▶ Start a shift. Customers sit and order — the bubble shows their dishes and a patience ring.</p>' +
-      '<p>🍳 Tap a dish button (glowing = needed) to cook it at its station. Ready dishes land on the tray; leave them too long and they go cold.</p>' +
-      '<p>🍽️ Tap a table to serve everything ready for them. Fast service = bigger tips. Empty patience = they walk out.</p>' +
-      '<p>🚶 Or walk the floor: joystick / WASD, press <b>Use</b> near a table to serve, near a station to cook what’s needed.</p>' +
-      '<p>🥫 Stock runs out — tap a dish at 0 stock to restock. Ingredient costs come out at close. Hire staff, upgrade the kitchen, unlock Sushi Moon and Patisserie Lune.</p>' +
-      '<p>⭐ Beat the coin goal for stars. Wages and ingredients come out at close. No offline earnings — the diner only earns while you work it.</p>' +
-      '<button class="big" id="m-close">Let’s cook</button>');
+    showModal('<h2>🍔 Cook, in 10 seconds</h2><div class="p2-steps">' +
+      '<div class="p2-step"><span class="ic">▶</span><b>Start the shift</b><small>Beat the coin goal</small></div>' +
+      '<div class="p2-step"><span class="ic">🍳</span><b>Tap a dish</b><small>Glowing = needed now</small></div>' +
+      '<div class="p2-step"><span class="ic">🍽️</span><b>Tap the table</b><small>Before patience runs out</small></div>' +
+      '<div class="p2-step"><span class="ic">💰</span><b>Fast = big tips</b><small>Slow = walk-outs</small></div></div>' +
+      '<p>🚶 Or walk: joystick / WASD + <b>Use</b>. 🥫 Tap a dish at 0 stock to restock.</p>' +
+      '<button class="big" id="m-close">▶ Let’s cook</button>');
     $('m-close').onclick = hideModal;
   }
 
@@ -521,5 +520,7 @@
 
   resize(); refreshAll();
   requestAnimationFrame(frame);
-  if (state.stats.shifts === 0) setTimeout(helpModal, 400);
+  /* polish2: first-visit tutorial overlay replaces auto help modal */
+
+window.__saveNow=function(){try{save()}catch(e){}};/*save-guard*/
 })();

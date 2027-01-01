@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Nightline Express: Railway World — Midnight Arcade</title>
-<meta name="description" content="Railway World: walk the depot, inspect your loco, crew up, then drive 12 assignments — signals, braking curves, station stops, storm and fog. railway-world-1">
+<meta name="description" content="Railway World: walk the depot, inspect your loco, crew up, then drive 12 assignments — signals, braking curves, station stops, storm and fog. railway-world-1 interlocking-1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -73,19 +73,20 @@
   <!-- Screens -->
   <section id="screen-menu" class="screen">
     <div class="panel menu-panel">
-      <div class="kicker">MIDNIGHT ARCADE · MERIDIAN LINE</div>
-      <h1>Nightline<br><em>Express</em></h1>
-      <p class="tagline">Walk your depot, inspect the loco, crew up, then drive 12 assignments through rain, storm and fog. Signals in the dark, tonnes of momentum — and faulty junction signals waiting for you.</p>
+<div class="p2-hero"><img src="../arcade/icons/nightline-express.webp" alt=""><div class="p2-hero-txt"><h1>Nightline Express</h1><p>Drive the night. Obey the signals.</p><div class="p2-chips"><span>🚆 12 assignments</span><span>🚦 Real signals</span><span>🌧️ Storm + fog</span></div></div></div>
       <div id="menu-stats" class="stats-row"></div>
-      <button class="btn primary" id="btn-depot">🏭 Enter Northgate Depot (walk your railway)</button>
-      <button class="btn" id="btn-assignments">📋 Assignments &amp; Career <span id="assign-pill" class="pill"></span></button>
-      <button class="btn" id="btn-career">🚆 Quick Drive — selected assignment</button>
-      <button class="btn" id="btn-training">🎓 Training &amp; Rulebook</button>
-      <button class="btn" id="btn-free">🌙 Free Drive (choose weather)</button>
-      <button class="btn" id="btn-shop">🛠️ Depot Shop — locos, crew, upgrades <span id="shop-credits" class="pill"></span></button>
-      <button class="btn ghost" id="btn-settings">⚙️ Settings</button>
-      <a class="btn ghost" href="../arcade/">← Back to Midnight Arcade</a>
-      <p class="fineprint">Fictional railway. Earned Rail Credits only — no purchases, ever.</p>
+      <button class="btn primary p2-play" id="btn-career">▶ PLAY</button>
+      <button class="btn p2-depot" id="btn-depot">🏭 Walk the Depot</button>
+      <div class="p2-grid">
+      <button class="btn p2-card" id="btn-assignments"><span class="p2-ic">📋</span>Assignments<span id="assign-pill" class="pill"></span></button>
+      <button class="btn p2-card" id="btn-training"><span class="p2-ic">🎓</span>Training</button>
+      <button class="btn p2-card" id="btn-free"><span class="p2-ic">🌙</span>Free Drive</button>
+      <button class="btn p2-card" id="btn-shop"><span class="p2-ic">🛠️</span>Depot Shop<span id="shop-credits" class="pill"></span></button>
+      <button class="btn ghost p2-card" id="btn-settings"><span class="p2-ic">⚙️</span>Settings</button>
+      <button class="btn ghost p2-card" onclick="p2Tut()"><span class="p2-ic">❓</span>How to drive</button>
+      </div>
+      <a class="btn ghost" href="../arcade/">← All games</a>
+      <p class="fineprint">🪙 Credits earned by driving · fictional railway</p>
     </div>
   </section>
 
@@ -175,5 +176,8 @@
 <script src="sim.js"></script>
 <script src="world.js"></script>
 <script src="game.js"></script>
+<!-- polish2 tutorial -->
+<div id="p2-tut" class="p2-tut" hidden role="dialog" aria-modal="true" aria-label="How to play"><div class="p2-tut-card"><h2>🚆 Driver, in 10 seconds</h2><div class="p2-steps"><div class="p2-step"><span class="ic">🎚️</span><b>Lever up = power</b><small>Lever down = brake</small></div><div class="p2-step"><span class="ic">🚦</span><b>Obey signals</b><small>Red means stop. Always.</small></div><div class="p2-step"><span class="ic">🚉</span><b>Stop at platforms</b><small>Aim for the marker</small></div><div class="p2-step"><span class="ic">🐢</span><b>Brake early</b><small>Wet rails = long stops</small></div></div><button class="p2-play" data-p2-close>▶ Take the controls</button></div></div>
+<script>/*polish2*/(function(){var K="p2-tut-nightline-express";var el=document.getElementById("p2-tut");function show(){el.hidden=false}function hide(){el.hidden=true;try{localStorage.setItem(K,"1")}catch(e){}}window.p2Tut=show;el.querySelector("[data-p2-close]").addEventListener("click",hide);el.addEventListener("click",function(e){if(e.target===el)hide()});try{if(!localStorage.getItem(K)&&location.search.indexOf("notut")<0)setTimeout(show,350)}catch(e){}})();</script>
 </body>
 </html>

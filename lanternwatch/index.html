@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><script src="../arcade/boot.js?v=qa1"></script><meta charset="utf-8">
+<html lang="en"><head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Lanternwatch — G's Midnight Arcade</title>
 <meta name="description" content="Lanternwatch: a cinematic lighthouse-keeper adventure. Guide ships through Blackwater Reach, manage oil, heat and crew, and decode the signals that should not be there.">
@@ -21,16 +21,11 @@
 
 <main>
   <section id="tab-menu" class="tab active">
-    <div class="hero">
-      <h1>🗼 Lanternwatch</h1>
-      <p class="tagline">Blackwater Reach. One lamp, one keeper, and ships that
-      trust your light with their lives. Guide them home — and mind what the
-      bell attracts.</p>
-      <div id="menuStats" class="stats"></div>
-    </div>
+<div class="p2-hero"><img src="../arcade/icons/lanternwatch.webp" alt=""><div class="p2-hero-txt"><h1>🗼 Lanternwatch</h1><p>Guide ships home. Mind the dark.</p><div class="p2-chips"><span>🔦 Aim the beam</span><span>🚢 6 ships</span><span>🌙 Night 1</span></div></div></div>
+    <div id="menuStats" class="stats"></div>
     <div id="menuCards"></div>
-    <p class="fineprint">Keeper's Salvage is earned by playing. No real-money
-    purchases, ever. Progress saves on this device.</p>
+    <button class="p2-how" onclick="p2Tut()">❓ How to play — 10 seconds</button>
+    <p class="fineprint">🪙 Salvage is earned by playing · saves on this device</p>
   </section>
 
   <section id="tab-campaign" class="tab">
@@ -51,6 +46,12 @@
 
   <section id="tab-how" class="tab">
     <div class="hero"><h1>📖 Keeper's Handbook</h1></div>
+    <div class="p2-steps">
+      <div class="p2-step"><span class="ic">👆</span><b>Drag to aim</b><small>Hold beam on a ship</small></div>
+      <div class="p2-step"><span class="ic">🎨</span><b>Match lens colour</b><small>Gold · Teal · Crimson</small></div>
+      <div class="p2-step"><span class="ic">🔔</span><b>Bell warns ships</b><small>Drives off the Dark Vessel</small></div>
+      <div class="p2-step"><span class="ic">🚤</span><b>Rescue distress</b><small>Mark crimson, launch boat</small></div>
+    </div>
     <div class="card prose">
       <h3>🎯 The job</h3>
       <p>Ships cross Blackwater Reach in fog and darkness. Aim the lighthouse
@@ -141,4 +142,7 @@
 <script src="data.js"></script>
 <script src="engine.js"></script>
 <script src="game.js"></script>
+<!-- polish2 tutorial -->
+<div id="p2-tut" class="p2-tut" hidden role="dialog" aria-modal="true" aria-label="How to play"><div class="p2-tut-card"><h2>🗼 Keeper, in 10 seconds</h2><div class="p2-steps"><div class="p2-step"><span class="ic">👆</span><b>Drag to aim</b><small>Hold the beam on a ship</small></div><div class="p2-step"><span class="ic">🎨</span><b>Match the lens</b><small>Gold · Teal · Crimson</small></div><div class="p2-step"><span class="ic">🔔</span><b>Ring the bell</b><small>Warn ships off rocks</small></div><div class="p2-step"><span class="ic">🌑</span><b>Avoid the dark ship</b><small>Never light the Dark Vessel</small></div></div><button class="p2-play" data-p2-close>▶ Start my watch</button></div></div>
+<script>/*polish2*/(function(){var K="p2-tut-lanternwatch";var el=document.getElementById("p2-tut");function show(){el.hidden=false}function hide(){el.hidden=true;try{localStorage.setItem(K,"1")}catch(e){}}window.p2Tut=show;el.querySelector("[data-p2-close]").addEventListener("click",hide);el.addEventListener("click",function(e){if(e.target===el)hide()});try{if(!localStorage.getItem(K)&&location.search.indexOf("notut")<0)setTimeout(show,350)}catch(e){}})();</script>
 </body></html>

@@ -105,29 +105,29 @@
       (done ? "<span>" + starsStr(done.stars) + " First Light · best " + done.best + "</span>" : "<span>First watch awaits</span>") +
       (save.bestFree ? "<span>🌫️ Free Watch best " + save.bestFree + "</span>" : "");
     var cards = [
-      { ic: "🌙", h: done ? "Continue — Night 1: First Light" : "Begin — Night 1: First Light",
-        p: "Your first watch on Blackwater Reach. Six encounters: routine passages, a distress call, the rocks, and something with no lights.",
+      { ic: "🌙", h: done ? "▶ PLAY — Night 1: First Light" : "▶ PLAY — Night 1: First Light",
+        p: "6 ships · 1 distress call · something dark",
         act: function () { startRun(D.NIGHT_1, "story"); } },
       { ic: "🎓", h: "Training — Beam Calibration",
-        p: "One friendly ship, no pressure. Learn aiming, focus and lens colours.",
+        p: "Learn aim + lens, no pressure",
         act: function () { startRun(E.trainingNight(), "training"); } },
       { ic: "🌫️", h: "Free Watch",
-        p: "An unscripted seeded watch: eight generated encounters, haze, and whatever the Reach sends. Best score is kept.",
+        p: "8 surprise encounters",
         act: function () { var seed = (Date.now() % 1000000000) >>> 0; startRun(E.generatedNight(seed, 8), "free", seed); } },
       { ic: "📅", h: "Daily Watch",
-        p: "Today's fixed conditions — the same watch for every keeper. Result goes to your Arcade Passport.",
+        p: "Same watch for everyone today",
         act: function () {
           var d = new Date().toISOString().slice(0, 10);
           startRun(E.generatedNight(E.seedFromString("lanternwatch-" + d), 8), "daily", E.seedFromString(d));
         } },
       { ic: "🛠️", h: "Keeper's Stores",
-        p: "Spend earned salvage on reserve oil, lens polish, servo bearings and cosmetics.",
+        p: "Oil, polish, upgrades",
         act: function () { showTab("shop"); } }
     ];
     $("menuCards").innerHTML = "";
-    cards.forEach(function (c) {
+    cards.forEach(function (c, ci) {
       var b = document.createElement("button");
-      b.className = "card modecard";
+      b.className = "card modecard" + (ci === 0 ? " p2-primary" : "");
       b.innerHTML = "<span class='ic'>" + c.ic + "</span><span><h3>" + c.h + "</h3><p>" + c.p + "</p></span><span class='go'>›</span>";
       b.addEventListener("click", function () { SFX.click(); c.act(); });
       $("menuCards").appendChild(b);
@@ -828,4 +828,6 @@
     var d = new Date().toISOString().slice(0, 10);
     startRun(E.generatedNight(E.seedFromString("lanternwatch-" + d), 8), "daily", E.seedFromString(d));
   }
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

@@ -107,7 +107,7 @@
       (save.bestGrade ? '<span class="stat-chip">⭐ Best <b>' + save.bestGrade + " · " + save.bestScore + "</b></span>" : "");
     $("shop-credits").textContent = "🪙 " + save.credits;
     $("assign-pill").textContent = "#" + a.n + " " + a.title;
-    $("btn-career").textContent = "🚆 Quick Drive — #" + a.n + " " + a.title;
+    $("btn-career").textContent = "▶ PLAY — #" + a.n + " " + a.title;
   }
 
   /* ---------- run state ---------- */
@@ -257,6 +257,8 @@
       settle = World.settleAssignment(save, assignment, {
         score: sc.total, grade: sc.grade, credits: sc.credits, spad: S.spad,
         emergencyUses: S.emergencyUses, overspeedSeconds: S.overspeedSeconds,
+        violations: S.violations, slipSeconds: S.slipSeconds, slideSeconds: S.slideSeconds,
+        protectionInterventions: S.protectionInterventions,
         lateSeconds: sc.lateSeconds, stopsMade: S.stops.length });
     } else { save.runs++; if (sc.total > save.bestScore) { save.bestScore = sc.total; save.bestGrade = sc.grade; } }
     persist();
@@ -285,7 +287,9 @@
       ? "<table class='card'>" +
         "<tr><td>Assignment pay" + (settle.firstTime ? " (first completion)" : " (replay 60%)") + "</td><td>🪙 +" + settle.gross + "</td></tr>" +
         "<tr><td>Crew wages</td><td>🪙 −" + settle.wages + "</td></tr>" +
+        (settle.fines ? "<tr><td>Fines</td><td>🪙 −" + settle.finesPaid + (settle.finesPaid < settle.fines ? " of " + settle.fines : "") + "</td></tr>" : "") +
         "<tr><td>Wear / fuel used</td><td>🔧 −" + settle.wear + "% → " + Math.round(save.condition) + "% · ⛽ −" + settle.fuelUsed + "% → " + Math.round(save.fuel) + "%</td></tr>" +
+        "<tr><td>Servicing accrual · honest net</td><td>🪙 −" + settle.accrual + " · net " + (settle.net >= 0 ? "+" : "") + settle.net + "</td></tr>" +
         "<tr><td>Balance · rank</td><td>🪙 " + save.credits + " · 🎖️ " + settle.rank + "</td></tr></table>"
       : "<p class='tagline'>Practice run — no pay, no wear. Career assignments pay through the ledger.</p>";
     $("results-title").textContent = assignment.title + " — report";
@@ -359,11 +363,20 @@
       if (prevPos < m && S.pos >= m && !switchMarks[m]) { switchMarks[m] = 1; switchClunk(); buzz(); }
     });
     if (boardAnim) { boardAnim.t += dt; if (boardAnim.t > boardAnim.total + 1) boardAnim = null; }
-    /* failed signal authority offer */
+    /* failed signal authority / SPAD-emergency recovery offer */
     var sig = Sim.nextSignal(S);
     var canAuth = sig && sig.failed && !((S.signalState[sig.id] || {}).authorised) &&
                   S.v < 0.01 && sig.atM - S.pos <= 120 && sig.atM - S.pos > 0;
-    $("btn-authority").classList.toggle("hidden", !canAuth);
+    var canRecover = S.recovery && S.recovery.active && S.recovery.phase === "awaiting-ack";
+    if (S.recovery && S.recovery.active && S.recovery.phase === "awaiting-stop")
+      prompt("🛑 " + (S.recovery.type === "spad" ? "SPAD — brakes applied by protection. " : "Emergency stop. ") +
+        "Bring the train to a stand, then report to dispatch (📻).");
+    else if (canRecover)
+      prompt("📻 Stopped. Release the emergency brake if applied, then report to dispatch (📻) for recovery authority at restricted 25 km/h.");
+    else if (S.recovery && S.recovery.active && S.recovery.phase === "restricted")
+      prompt("⚠️ Recovery running — restricted 25 km/h until your tail clears the incident section.");
+    $("btn-authority").innerHTML = canRecover ? "📻<span>Report</span>" : "📻<span>Authority</span>";
+    $("btn-authority").classList.toggle("hidden", !(canAuth || canRecover));
     if (canAuth && !S._authPrompted) {
       S._authPrompted = true;
       dispatch("MJ2 is failed at red, as warned. You are stopped — call dispatch (📻) for authority to pass at restricted speed.", 10);
@@ -1189,9 +1202,20 @@
     updateCabButtons();
   };
   $("btn-authority").onclick = function () {
+    if (S && S.recovery && S.recovery.active && S.recovery.phase === "awaiting-ack") {
+      var rr = Sim.acknowledgeRecovery(S);
+      if (rr.ok) {
+        dispatch("Dispatch: recovery authorised. Proceed at restricted 25 km/h until your tail clears the incident section.", 10);
+        ding(); $("btn-authority").classList.add("hidden");
+      } else dispatch(rr.reason + ".", 6);
+      return;
+    }
     var r = Sim.requestAuthority(S);
     if (r.ok) {
-      dispatch("Authority granted: pass MJ2 at restricted speed, max 25 km/h, and be prepared to stop short of any obstruction. White aspect shown.", 10);
+      var sig = Sim.nextSignal(S);
+      dispatch("Authority granted" + (r.token ? " (" + r.token + ")" : "") + ": pass " +
+        (sig ? sig.id : "the failed signal") +
+        " at restricted speed, max 25 km/h, and be prepared to stop short of any obstruction. White aspect shown.", 10);
       ding(); $("btn-authority").classList.add("hidden");
     } else dispatch(r.reason + ".", 5);
   };
@@ -1430,10 +1454,15 @@
     "<div class='rule'>" + lamp("caution") + "<div><b>Caution (double yellow)</b> — be at or below <b>40 km/h</b> by the next signal, ready to stop.</div></div>" +
     "<div class='rule'>" + lamp("stop") + "<div><b>Stop (red)</b> — never pass it. Passing caps your grade at D. If it's failed, stop and call dispatch.</div></div>" +
     "<div class='rule'>" + lamp("restricted") + "<div><b>Restricted (white)</b> — special authority: maximum <b>25 km/h</b>, stop short of any obstruction.</div></div>" +
-    "<div class='notice'>🛑 Braking: from 100 km/h on wet rail (85% adhesion) a full service brake needs roughly <b>650 m</b>. " +
-    "The amber tick on the speedometer is your braking-curve speed for the next restriction — stay under it and stops feel easy.</div>" +
-    "<div class='notice'>🚉 Stops: aim the cab at the red/white marker. Within ±5 m is Excellent. Doors only release on the platform side, and the train cannot move with doors open.</div>" +
-    "<div class='notice'>😌 Comfort: passengers dislike jerk. Move the lever in steps, brake in good time, save the emergency brake for emergencies.</div>";
+    "<div class='p2-steps'>" +
+    "<div class='p2-step'><span class='ic'>🛑</span><b>Brake early</b><small>650 m from 100 km/h on wet rail</small></div>" +
+    "<div class='p2-step'><span class='ic'>🚉</span><b>Hit the marker</b><small>±5 m = Excellent stop</small></div>" +
+    "<div class='p2-step'><span class='ic'>🎚️</span><b>Lever in steps</b><small>Smooth = happy passengers</small></div>" +
+    "<div class='p2-step'><span class='ic'>📻</span><b>Emergency?</b><small>Report to dispatch, crawl at 25</small></div></div>" +
+    "<details class='notice'><summary>🚦 Interlocking &amp; SPAD rules</summary>" +
+    "Every block has one authority token; it stays occupied until the train's <b>tail</b> clears. " +
+    "Pass a red (SPAD) or emergency-stop and traction locks until you report to dispatch (📻), " +
+    "then proceed at restricted 25 km/h until your tail clears. Fines, wear and fuel hit your ledger.</details>";
   function syncSettings() {
     $("set-sound").checked = save.settings.sound;
     $("set-assist").checked = save.settings.assist;
@@ -1470,4 +1499,6 @@
   menuStats(); applySettings(); show("menu");
   /* menu backdrop: a parked cab view at Northgate */
   S = Sim.createState(route, { aiTrain: World.aiTrainFor(assignment) }); S.lights = true;
+
+window.__saveNow=function(){try{persist()}catch(e){}};/*save-guard*/
 })();

@@ -91,7 +91,7 @@
           var st = profile.stars[id] || 0;
           var btn = document.createElement("button");
           btn.className = "level-btn" + (locked ? " locked" : "") + (def.boss ? " boss" : "");
-          btn.innerHTML = "<div class='ln'>Level " + id + (def.boss ? " 👹 BOSS" : "") + "</div>" +
+          btn.innerHTML = "<div class='ln'>" + (def.boss ? "👹 BOSS" : "Level") + "</div><div class='lnum'>" + id + "</div>" +
             "<div class='lname'>" + (locked ? "🔒 " : "") + def.name + "</div>" +
             "<div class='lstars'>" + "★★★".slice(0, st) + "☆☆☆".slice(0, 3 - st) + "</div>";
           btn.addEventListener("click", function () {
@@ -322,6 +322,7 @@
     paused = !paused; this.textContent = paused ? "▶" : "⏸";
   });
   $("btn-quit").addEventListener("click", quitToMenu);
+  $("btn-continue").textContent = "▶ PLAY — Level " + Math.min(24, profile.unlocked);
   $("btn-continue").addEventListener("click", function () {
     startLevel({ level: Math.min(24, profile.unlocked) });
   });
@@ -331,17 +332,7 @@
     this.textContent = profile.sound ? "🔊" : "🔇";
     if (profile.sound) sfx.coin();
   });
-  $("btn-how").addEventListener("click", function () {
-    modal("<h2>📖 How to play</h2>" +
-      "<p>The Horde follows the road to your gate (right). If they reach it, you lose lives. Survive every wave to win the level — keep all 20 lives for ⭐⭐⭐.</p>" +
-      "<table>" +
-      "<tr><td>🏹 Arrow</td><td>fast, hits air</td><td>💣 Bombard</td><td>splash, ground</td></tr>" +
-      "<tr><td>🧊 Frost</td><td>slows</td><td>⚡ Storm</td><td>chain lightning</td></tr>" +
-      "<tr><td>🎯 Marksman</td><td>long range</td><td>☠️ Venom</td><td>poison</td></tr>" +
-      "<tr><td>🪙 Bank</td><td>gold every wave</td><td>🧝 Seraphine</td><td>tap field to move her</td></tr></table>" +
-      "<p>Upgrade towers twice — at level 3 choose a specialisation. Ashwings fly: only air-capable towers hit them. Acolytes heal, Wardbearers shield, Brutes are armoured (poison ignores armour). Earn gold from kills, wave bonuses and banks — nothing costs real money, ever.</p>" +
-      "<div class='row'><button class='btn' onclick='document.getElementById(\"modal-back\").classList.add(\"hidden\")'>⚔️ To battle</button></div>");
-  });
+  $("btn-how").addEventListener("click", function () { if (window.p2Tut) p2Tut(); });
   document.addEventListener("keydown", function (ev) {
     if (!g) return;
     if (ev.key === " ") { ev.preventDefault(); $("btn-wave").click(); }
@@ -860,4 +851,6 @@
   }
 
   renderMenu();
+
+window.__saveNow=function(){try{E.saveProfile(window.localStorage,profile)}catch(e){}};/*save-guard*/
 })();

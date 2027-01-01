@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-GB">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Emberhold Defense — Free Offline Games</title>
@@ -17,15 +17,12 @@
 
   <!-- MENU -->
   <section id="screen-menu" class="screen">
-    <div id="hero-banner">
-      <h1>Emberhold Defense</h1>
-      <p id="story-line">The Ashen Horde is coming for the Ember Heart. Build towers, command Seraphine the Ember Warden, and hold every road across four worlds.</p>
+<div class="p2-hero"><img src="../arcade/icons/emberhold-defense.webp" alt=""><div class="p2-hero-txt"><h1>🏰 Emberhold Defense</h1><p>Hold every road. Save the Ember Heart.</p><div class="p2-chips"><span>🌲 Forest</span><span>🏜️ Desert</span><span>❄️ Frost</span><span>🌋 Volcano</span></div></div></div>
       <div id="menu-actions">
-        <button id="btn-continue" class="btn big">▶ Continue campaign</button>
-        <button id="btn-how" class="btn alt">📖 How to play</button>
-        <button id="btn-sound" class="btn alt" aria-label="Toggle sound">🔊</button>
+        <button id="btn-continue" class="btn big p2-play">▶ PLAY — Continue campaign</button>
+        <button id="btn-how" class="btn alt p2-howbtn">❓ How to play</button>
+        <button id="btn-sound" class="btn alt p2-howbtn" aria-label="Toggle sound">🔊</button>
       </div>
-    </div>
     <div id="worlds"></div>
     <footer>Free Offline Games · designed by Muse + ChatGPT + Grok for G · works offline</footer>
   </section>
@@ -65,5 +62,8 @@
 <script src="../arcade/passport.js?v=qa1"></script>
 <script src="engine.js"></script>
 <script src="game.js"></script>
+<!-- polish2 tutorial -->
+<div id="p2-tut" class="p2-tut" hidden role="dialog" aria-modal="true" aria-label="How to play"><div class="p2-tut-card"><h2>🏰 Warden, in 10 seconds</h2><div class="p2-steps"><div class="p2-step"><span class="ic">🗼</span><b>Tap tower, tap tile</b><small>Build before the wave</small></div><div class="p2-step"><span class="ic">⚔️</span><b>Send the wave</b><small>When your road is ready</small></div><div class="p2-step"><span class="ic">🧝</span><b>Tap field = move hero</b><small>Seraphine fights where sent</small></div><div class="p2-step"><span class="ic">⬆️</span><b>Upgrade towers</b><small>Level 3 = specialise</small></div></div><button class="p2-play" data-p2-close>▶ To battle</button></div></div>
+<script>/*polish2*/(function(){var K="p2-tut-emberhold-defense";var el=document.getElementById("p2-tut");function show(){el.hidden=false}function hide(){el.hidden=true;try{localStorage.setItem(K,"1")}catch(e){}}window.p2Tut=show;el.querySelector("[data-p2-close]").addEventListener("click",hide);el.addEventListener("click",function(e){if(e.target===el)hide()});try{if(!localStorage.getItem(K)&&location.search.indexOf("notut")<0)setTimeout(show,350)}catch(e){}})();</script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB"><head><script src="../arcade/boot.js?v=qa1"></script>
+<html lang="en-GB"><head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Moondeep Delve — Free Offline Games</title>
@@ -13,18 +13,15 @@
   <button id="btn-sound" class="hbtn">🔊</button>
  </header>
  <section id="menu">
-  <h1>Moondeep Delve</h1>
-  <p class="story">Beneath the Midnight Arcade lies the Moondeep — five drowned, burning, fungal worlds stacked in the dark. Descend, loot, level, and face each biome's warden. How deep can you go?</p>
+  <div class="p2-hero"><img src="../arcade/icons/moondeep-delve.webp" alt=""><div class="p2-hero-txt"><h1>🌙 Moondeep Delve</h1><p>Descend. Loot. Face the wardens.</p><div class="p2-chips"><span>🪦 Crypt</span><span>🍄 Hollow</span><span>🔥 Ember</span><span>🌊 Reliquary</span><span>⭐ Abyss</span></div></div></div>
   <div id="menu-stats"></div>
-  <button id="btn-continue" class="big">▶ Continue delve</button>
-  <button id="btn-new" class="big alt">⚔️ New delve</button>
-  <label class="check"><input type="checkbox" id="chk-perma"> ☠️ Permadeath (hardcore — death ends the run)</label>
-  <button id="btn-help" class="big alt">📖 How to play</button>
-  <div id="help" class="hidden">
-    <p><b>Move</b> joystick / WASD / arrows. <b>Attack</b> ⚔️ button or Space (auto-aims nearest foe). <b>Skills</b> 1–4. <b>Potion</b> Q. <b>Interact</b> E: stairs ⬇️, chests, merchant 🧙, shrine.</p>
-    <p>Every 3rd floor a biome boss guards the stairs. Loot has rarity: common → rare → epic → legendary. Equip better gear, sell the rest to the merchant. Death (normal mode) costs 30% gold + an item and wakes you on floor 1 — permadeath ends it all.</p>
+  <button id="btn-continue" class="big p2-play">▶ PLAY — Continue delve</button>
+  <button id="btn-new" class="big alt p2-new">⚔️ New delve</button>
+  <div class="p2-grid">
+    <label class="check p2-toggle"><input type="checkbox" id="chk-perma"><span class="p2-ic">☠️</span>Permadeath<small>death ends the run</small></label>
+    <button id="btn-help" class="big alt p2-cardbtn"><span class="p2-ic">❓</span>How to play<small>10 seconds</small></button>
   </div>
-  <footer>Free Offline Games · Muse + ChatGPT + Grok council · works offline</footer>
+  <footer>Free Offline Games · works offline · progress saves</footer>
  </section>
  <section id="game" class="hidden">
   <div id="hud">
@@ -58,4 +55,7 @@
 <script src="../arcade/passport.js?v=qa1"></script>
 <script src="engine.js"></script>
 <script src="game.js"></script>
+<!-- polish2 tutorial -->
+<div id="p2-tut" class="p2-tut" hidden role="dialog" aria-modal="true" aria-label="How to play"><div class="p2-tut-card"><h2>⚔️ Delver, in 10 seconds</h2><div class="p2-steps"><div class="p2-step"><span class="ic">🕹️</span><b>Joystick to move</b><small>WASD / arrows too</small></div><div class="p2-step"><span class="ic">⚔️</span><b>Tap attack</b><small>Auto-aims nearest foe</small></div><div class="p2-step"><span class="ic">🎁</span><b>Loot everything</b><small>Chests · merchant · shrine</small></div><div class="p2-step"><span class="ic">☠️</span><b>Boss every 3 floors</b><small>It guards the stairs</small></div></div><button class="p2-play" data-p2-close>▶ Into the deep</button></div></div>
+<script>/*polish2*/(function(){var K="p2-tut-moondeep-delve";var el=document.getElementById("p2-tut");function show(){el.hidden=false}function hide(){el.hidden=true;try{localStorage.setItem(K,"1")}catch(e){}}window.p2Tut=show;el.querySelector("[data-p2-close]").addEventListener("click",hide);el.addEventListener("click",function(e){if(e.target===el)hide()});try{if(!localStorage.getItem(K)&&location.search.indexOf("notut")<0)setTimeout(show,350)}catch(e){}})();</script>
 </body></html>

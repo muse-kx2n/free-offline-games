@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Midnight Cards — Free Offline Games</title>
+<meta name="description" content="Midnight Cards: walk into the card club. Klondike Solitaire, Hearts and Texas Hold'em vs AI rivals, daily challenge, tournaments and a cosmetics shop. Earned chips only, free, offline.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <a id="back" href="../arcade/" aria-label="Back to arcade">‹ Arcade</a>
+    <div id="title">🃏 Midnight Cards</div>
+    <div id="wallet"><span id="chips">🪙 0</span><span id="rank"></span></div>
+  </header>
+
+  <!-- CLUB -->
+  <section id="screen-club" class="screen">
+    <div id="club-hero">
+      <h1>The Midnight Card Club</h1>
+      <p>Walk the floor, pick a table. Solitaire nooks, Hearts sharps and Hold'em rivals — chips are earned by playing, never bought.</p>
+      <div id="club-actions">
+        <button id="btn-daily" class="btn gold">🎯 Daily challenge</button>
+        <button id="btn-shop" class="btn alt">🛒 Club shop</button>
+        <button id="btn-stats" class="btn alt">📊 Stats</button>
+        <button id="btn-sound" class="btn alt" aria-label="Toggle sound">🔊</button>
+      </div>
+      <p id="daily-line"></p>
+    </div>
+    <div id="floor" aria-label="Club floor">
+      <div id="avatar">😎</div>
+      <div id="floor-label">Tap a table and stroll over…</div>
+    </div>
+    <div id="rooms"></div>
+    <footer>Free Offline Games · designed by the AI Council for G · works offline · no real money, ever</footer>
+  </section>
+
+  <!-- SOLITAIRE -->
+  <section id="screen-solitaire" class="screen hidden">
+    <div class="gamebar">
+      <button class="btn alt back-club">‹ Club</button>
+      <div class="game-title">♠️ Klondike Solitaire</div>
+      <div class="hud-stat" id="sol-hud"></div>
+    </div>
+    <div id="sol-table" class="felt">
+      <div id="sol-top"></div>
+      <div id="sol-tableau"></div>
+    </div>
+    <div class="actionbar">
+      <button id="sol-new" class="btn">↻ New deal</button>
+      <button id="sol-undo" class="btn alt">↩ Undo</button>
+      <button id="sol-hint" class="btn alt">💡 Hint</button>
+      <button id="sol-auto" class="btn alt">⬆ Auto-collect</button>
+      <button id="sol-drawmode" class="btn alt">Draw 1</button>
+    </div>
+    <p class="tip">Tap a card, then tap where it goes. Double-tap sends a card to its foundation. Kings fill empty columns.</p>
+  </section>
+
+  <!-- HEARTS -->
+  <section id="screen-hearts" class="screen hidden">
+    <div class="gamebar">
+      <button class="btn alt back-club">‹ Club</button>
+      <div class="game-title">♥️ Hearts</div>
+      <div class="hud-stat" id="hearts-hud"></div>
+    </div>
+    <div id="hearts-table" class="felt">
+      <div id="hearts-seats"></div>
+      <div id="hearts-trick"></div>
+      <div id="hearts-msg"></div>
+    </div>
+    <div id="hearts-hand"></div>
+    <div class="actionbar">
+      <button id="hearts-new" class="btn">↻ New match</button>
+      <button id="hearts-next" class="btn gold hidden">Next hand ▶</button>
+    </div>
+    <p class="tip">Follow suit if you can. Hearts are 1 point, Q♠ is 13 — lowest score wins. Shooting the moon flips it!</p>
+  </section>
+
+  <!-- POKER -->
+  <section id="screen-poker" class="screen hidden">
+    <div class="gamebar">
+      <button class="btn alt" id="poker-leave">‹ Cash out</button>
+      <div class="game-title" id="poker-title">♣️ Texas Hold'em</div>
+      <div class="hud-stat" id="poker-hud"></div>
+    </div>
+    <div id="poker-table" class="felt">
+      <div id="poker-seats"></div>
+      <div id="poker-center"></div>
+    </div>
+    <div id="poker-log"></div>
+    <div id="poker-actions" class="actionbar"></div>
+    <p class="tip">Earned chips only — no real money. Rivals have styles: watch Vera fold, Lou splash, Madame bluff.</p>
+  </section>
+
+  <!-- SHOP -->
+  <section id="screen-shop" class="screen hidden">
+    <div class="gamebar">
+      <button class="btn alt back-club">‹ Club</button>
+      <div class="game-title">🛒 Club Shop</div>
+      <div class="hud-stat">Cosmetics only</div>
+    </div>
+    <div id="shop-grid"></div>
+    <p class="tip">Card backs and table felts, bought with chips you earned at the tables. Nothing here changes the odds.</p>
+  </section>
+</div>
+
+<div id="modal-back" class="hidden"><div id="modal" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -147,7 +147,11 @@
     coin: function () { tone(1180, 0.09, "square", 0.05); setTimeout(function () { tone(1560, 0.14, "square", 0.05); }, 60); },
     buy: function () { tone(660, 0.1, "triangle", 0.12); setTimeout(function () { tone(990, 0.16, "triangle", 0.12); }, 80); },
     quest: function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { tone(f, 0.22, "triangle", 0.13); }, i * 110); }); },
-    pop: function () { tone(520, 0.07, "sine", 0.09, 780); }
+    pop: function () { tone(520, 0.07, "sine", 0.09, 780); },
+    cow: function () { tone(150,0.35,"sawtooth",0.06,95); tone(210,0.3,"triangle",0.05,130); },
+    chicken: function () { tone(880,0.07,"square",0.05,620); setTimeout(function(){tone(990,0.07,"square",0.045,700);},90); },
+    deer: function () { noise(0.18,0.1,700); tone(520,0.16,"sine",0.05,760); },
+    thock: function () { noise(0.06,0.28,420); tone(88,0.1,"sine",0.16,48); }
   };
 
   /* ---------- fx ---------- */
@@ -177,7 +181,7 @@
   function handleEvents(events) {
     events.forEach(function (ev) {
       if (ev.type === "chop") {
-        if (!ev.worker) { SFX.chop(ev.maxHp ? ev.hp / ev.maxHp : 1); haptic(12); }
+        if (!ev.worker) { SFX.chop(ev.maxHp ? ev.hp / ev.maxHp : 1); SFX.thock(); haptic([14,20,8]); if(s.settings.shake) shake=Math.max(shake,1.6); }
         treeShake[Math.round(ev.x) + "," + Math.round(ev.y)] = 0.28;
         burst(ev.x, ev.y - 30, ev.worker ? 3 : 8, ["#c9a86a", "#8a6a3b", "#5da24a"], 125, 0.55);
       } else if (ev.type === "fell") {
@@ -210,6 +214,14 @@
         flyToken(ev.x, ev.y + 20, s.buildings.sawmill ? E.BUILDINGS.sawmill.x : W.baseX,
           (s.buildings.sawmill ? E.BUILDINGS.sawmill.y : W.baseY) - 20, "🪵");
       }
+      else if (ev.type === "animal") {
+        if(ev.kind==="cow")SFX.cow(); else if(ev.kind==="chicken")SFX.chicken(); else SFX.deer();
+        haptic(18); floater(ev.x,ev.y-54,ev.label,"#ffe9a8");
+        burst(ev.x,ev.y-20,10,["#ffd75e","#8ee06a","#fff3b0"],95,0.7);
+      }
+      else if (ev.type === "goods" || ev.type === "workshop") { SFX.coin(); floater(ev.x,ev.y,ev.label,"#ffd75e"); }
+      else if (ev.type === "contract") { SFX.quest(); haptic([30,40,30]); toast("📜 <b>Contract complete!</b> Town pays at base.",3200); }
+      else if (ev.type === "talk") { floater(ev.x,ev.y,"💬 Finn","#bfe8f5"); toast("💬 "+ev.text,5200); }
       else if (ev.type === "quest") {
         SFX.quest();
         toast("🏆 <b>" + ev.quest.title + "</b> complete! +$" + ev.quest.reward + "<br><i>" + ev.quest.say + "</i>", 4200);
@@ -258,7 +270,7 @@
     var fall = t.state === "falling" ? (0.9 - Math.max(0, t.timer)) / 0.9 : 0;
     ctx.save();
     ctx.translate(t.x, t.y);
-    if (fall) ctx.rotate(fall * fall * 1.35 * (t.seed > 500 ? 1 : -1));
+    if (fall) { var fe=fall*fall*(3-2*fall); var bounce=fall>0.82?Math.sin((fall-0.82)/0.18*Math.PI)*0.06:0; ctx.rotate((fe*1.42-bounce) * (t.seed > 500 ? 1 : -1)); }
     ctx.globalAlpha = locked ? 0.55 : 1;
     // trunk
     ctx.fillStyle = t.sp === "birch" ? "#e8e2d4" : "#5d4126";
@@ -288,6 +300,43 @@
     }
   }
 
+  function drawAnimal(a){
+    var bob=Math.sin(performance.now()/280+a.phase*7)*1.6;
+    var graze=a.state==="graze"||a.state==="peck";
+    shadow(a.x+4,a.y+4,a.kind==="chicken"?13:26,a.kind==="chicken"?5:8,0.32);
+    ctx.save();ctx.translate(a.x,a.y+bob*0.3);ctx.scale(a.dir||1,1);
+    if(a.kind==="cow"){
+      ctx.fillStyle="#f2ead8";ctx.beginPath();ctx.roundRect(-26,-34,52,30,13);ctx.fill();
+      ctx.fillStyle="#5a4232";ctx.beginPath();ctx.arc(-8,-24,10,0,Math.PI*2);ctx.arc(13,-16,8,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#d8cbb2";ctx.lineWidth=6;ctx.lineCap="round";
+      var lp=Math.sin(performance.now()/180+a.phase)*4;
+      ctx.beginPath();ctx.moveTo(-16,-6);ctx.lineTo(-16+lp,4);ctx.moveTo(16,-6);ctx.lineTo(16-lp,4);ctx.stroke();
+      ctx.fillStyle="#f2ead8";ctx.beginPath();ctx.arc(31,graze?-16:-27,12,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#e8a7b8";ctx.beginPath();ctx.ellipse(39,graze?-11:-22,8,6,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#333";ctx.beginPath();ctx.arc(29,graze?-20:-31,2,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#c9a86a";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(24,-36);ctx.quadraticCurveTo(20,-44,15,-43);ctx.moveTo(34,-36);ctx.quadraticCurveTo(38,-44,43,-43);ctx.stroke();
+    } else if(a.kind==="chicken"){
+      ctx.fillStyle="#fff7e8";ctx.beginPath();ctx.ellipse(0,-14,15,11,0,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(13,graze?-10:-22,7,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#e0483a";ctx.beginPath();ctx.arc(12,(graze?-10:-22)-7,4,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#f2a541";ctx.beginPath();ctx.moveTo(19,graze?-10:-22);ctx.lineTo(27,(graze?-8:-20));ctx.lineTo(19,(graze?-6:-18));ctx.fill();
+      ctx.strokeStyle="#f2a541";ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(-4,-4);ctx.lineTo(-4,3);ctx.moveTo(5,-4);ctx.lineTo(5,3);ctx.stroke();
+    } else { // deer
+      ctx.fillStyle="#a9744a";ctx.beginPath();ctx.roundRect(-24,-36,48,27,12);ctx.fill();
+      ctx.fillStyle="#fff3dd";ctx.beginPath();ctx.arc(-6,-26,4,0,Math.PI*2);ctx.arc(8,-20,3.4,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#8a5a36";ctx.lineWidth=5;ctx.lineCap="round";
+      var dp=Math.sin(performance.now()/(a.state==="flee"?70:200)+a.phase)*(a.state==="flee"?10:4);
+      ctx.beginPath();ctx.moveTo(-15,-10);ctx.lineTo(-15+dp,5);ctx.moveTo(15,-10);ctx.lineTo(15-dp,5);ctx.stroke();
+      ctx.strokeStyle="#a9744a";ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(20,-30);ctx.lineTo(31,graze?-18:-44);ctx.stroke();
+      ctx.fillStyle="#a9744a";ctx.beginPath();ctx.arc(34,graze?-16:-47,9,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#d8c39a";ctx.lineWidth=2.6;
+      ctx.beginPath();ctx.moveTo(31,graze?-23:-54);ctx.lineTo(24,graze?-36:-68);ctx.moveTo(27,graze?-31:-63);ctx.lineTo(19,graze?-34:-66);
+      ctx.moveTo(36,graze?-23:-54);ctx.lineTo(42,graze?-37:-69);ctx.stroke();
+    }
+    ctx.restore();
+    if(a.ready<=0){ctx.font="17px system-ui";ctx.textAlign="center";
+      ctx.fillText(a.kind==="cow"?"🥛🥩":a.kind==="chicken"?"🥚":"🥩",a.x,a.y-58+Math.sin(performance.now()/300)*3);}
+  }
   function drawBuilding(key, night) {
     var b = E.BUILDINGS[key], lvl = s.buildings[key];
     var x = b.x, y = b.y;
@@ -309,6 +358,7 @@
     var wall = key === "factory" ? "#6b4a3a" : key === "warehouse" ? "#7a6a4a" : "#8a6a44";
     var roof = key === "factory" ? "#4a4a55" : key === "sawmill" ? "#7a3b2a" : "#5d3a26";
     ctx.fillStyle = wall; ctx.fillRect(x - 58, y - 38, 116, 72);
+    if (window.MidnightArt) MidnightArt.texture(ctx, key === "factory" ? "metal" : "wood", x - 58, y - 38, 116, 72, 0.36);
     ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(x - 58, y + 18, 116, 16);
     // roof (2.5D)
     ctx.fillStyle = roof;
@@ -346,6 +396,11 @@
       }
       drawTruck(tx, ty, Math.floor(trk.cargo));
     }
+    if (key === "ranch") { ctx.strokeStyle="#8a6a44";ctx.lineWidth=5;
+      ctx.strokeRect(x-92,y-58,184,116);
+      for(var fi=-92;fi<=92;fi+=23){ctx.beginPath();ctx.moveTo(x+fi,y-58);ctx.lineTo(x+fi,y+58);ctx.stroke();}
+      ctx.fillStyle="#7a9a3a";ctx.fillRect(x-88,y+34,176,20); }
+    if (key === "workshop") { drawLogPile(x-40,y+44,8); ctx.font="26px system-ui";ctx.textAlign="center";ctx.fillText("🪑",x+42,y+30); }
     if (key === "conveyor") { // belt with moving logs
       ctx.fillStyle = "#333a40"; ctx.fillRect(x - 90, y + 18, 180, 16);
       ctx.fillStyle = "#c9a86a";
@@ -473,6 +528,7 @@
     ctx.beginPath(); ctx.ellipse(x, y + 30, W.sellR, W.sellR * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     shadow(x + 14, y + 38, 92, 22, 0.38);
     ctx.fillStyle = "#9a7448"; ctx.fillRect(x - 70, y - 46, 140, 84);
+    if (window.MidnightArt) MidnightArt.texture(ctx, "wood", x - 70, y - 46, 140, 84, 0.38);
     ctx.fillStyle = "rgba(0,0,0,.16)"; for (var i = 0; i < 5; i++) ctx.fillRect(x - 70, y - 30 + i * 17, 140, 3);
     ctx.fillStyle = "#6b3a26";
     ctx.beginPath(); ctx.moveTo(x - 84, y - 44); ctx.lineTo(x, y - 104); ctx.lineTo(x + 84, y - 44); ctx.closePath(); ctx.fill();
@@ -500,7 +556,7 @@
   }
 
   function tutorialStep() {
-    if (s.stats.trees === 0) return { text: "🕹️ Walk to the glowing 🌲 tree, hold 🪓 CHOP", target: E.nearestTree(s, s.player.x, s.player.y, 1e9, false) };
+    if (s.stats.trees === 0) return { text: "🕹️ Walk near the glowing 🌲 tree — auto-chop! Logs magnet to you", target: E.nearestTree(s, s.player.x, s.player.y, 1e9, false) };
     if (s.stats.soldLogs === 0 && s.logs > 0) return { text: "🎒 Logs collected! Walk into the golden 🏕️ base circle to sell", target: { x: W.baseX, y: W.baseY } };
     if (s.stats.soldLogs === 0) return { text: "🪓 Chop more trees — fill your 🎒 backpack", target: E.nearestTree(s, s.player.x, s.player.y, 1e9, false) };
     if (s.workers.length === 0) return { text: "👷 Open Crew below and hire your first worker (" + fmt(E.workerCost(s)) + ")", target: null };
@@ -515,10 +571,11 @@
     cam.y += (p.y - cam.y) * Math.min(1, dt * 5);
     shake = Math.max(0, shake - dt * 16);
     for (var sk in treeShake) { treeShake[sk] -= dt; if (treeShake[sk] <= 0) delete treeShake[sk]; }
-    cam.x = Math.max(VW / 2 - 80, Math.min(W.w - VW / 2 + 80, cam.x));
-    cam.y = Math.max(VH / 2 - 80, Math.min(W.h - VH / 2 + 80, cam.y));
-    if (W.w < VW) cam.x = W.w / 2;
-    if (W.h < VH) cam.y = W.h / 2;
+    var ZOOM = VW < 700 ? 1.3 : 1.08, viewW = VW / ZOOM, viewH = VH / ZOOM;
+    cam.x = Math.max(viewW / 2 - 80, Math.min(W.w - viewW / 2 + 80, cam.x));
+    cam.y = Math.max(viewH / 2 - 80, Math.min(W.h - viewH / 2 + 80, cam.y));
+    if (W.w < viewW) cam.x = W.w / 2;
+    if (W.h < viewH) cam.y = W.h / 2;
 
     var dayPhase = s.time; // 0 dawn .25 noon .5 dusk .75 midnight
     var sun = Math.sin(dayPhase * Math.PI * 2); // -1..1
@@ -527,8 +584,9 @@
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = "#26502e"; ctx.fillRect(0, 0, VW, VH);
     ctx.save();
-    ctx.translate(VW / 2 - cam.x + (shake ? (Math.random() - 0.5) * shake * 2 : 0),
-      VH / 2 - cam.y + (shake ? (Math.random() - 0.5) * shake * 2 : 0));
+    ctx.translate(VW / 2 + (shake ? (Math.random() - 0.5) * shake * 2 : 0),
+      VH / 2 + (shake ? (Math.random() - 0.5) * shake * 2 : 0));
+    ctx.scale(ZOOM, ZOOM); ctx.translate(-cam.x, -cam.y);
     groundPattern();
     drawBase(night);
     Object.keys(E.BUILDINGS).forEach(function (k) { drawBuilding(k, night); });
@@ -542,7 +600,7 @@
     });
 
     // y-sorted entities
-    var ents = [], viewR = Math.max(VW, VH) / 2 + 190;
+    var ents = [], viewR = Math.max(viewW, viewH) / 2 + 190;
     s.trees.forEach(function (t) {
       if (Math.abs(t.x - cam.x) > viewR || Math.abs(t.y - cam.y) > viewR) return; // cull offscreen
       ents.push({ y: t.y, draw: function () { drawTree(t, night); } });
@@ -556,6 +614,10 @@
         if (icon) ctx.fillText(icon, w.x, w.y - 86);
       } });
     });
+    (s.animals||[]).forEach(function(a){ if(Math.abs(a.x-cam.x)<viewR&&Math.abs(a.y-cam.y)<viewR)
+      ents.push({y:a.y,draw:function(){drawAnimal(a);}}); });
+    ents.push({y:W.baseY+58,draw:function(){ drawPerson(W.baseX+72,W.baseY+58,-1,false,0,{body:"#2c6b8a",legs:"#3a3f4a",hat:"#d4a017"},0,false);
+      ctx.font="800 13px system-ui";ctx.textAlign="center";ctx.fillStyle="#ffe9a8";ctx.fillText("💬 Finn",W.baseX+72,W.baseY-28); }});
     ents.push({ y: p.y, draw: function () {
       var d = E.derived(s);
       if (s.logs >= d.capacity) { ctx.font = "20px system-ui"; ctx.textAlign = "center"; ctx.fillText("🎒FULL", p.x, p.y - 104); }
@@ -607,11 +669,23 @@
     var near = E.nearestTree(s, p.x, p.y, 420, false);
     ctx.restore();
 
+    // proximity prompt bubble (auto-interact feedback)
+    if(mode==="play" && s.prompt){
+      ctx.font="800 14px system-ui";ctx.textAlign="center";
+      var pl=s.prompt.icon+" "+s.prompt.text, pw=ctx.measureText(pl).width+26;
+      ctx.fillStyle="rgba(10,24,16,.82)";ctx.beginPath();ctx.roundRect(VW/2-pw/2,VH-252,pw,32,16);ctx.fill();
+      ctx.fillStyle="#ffe9a8";ctx.fillText(pl,VW/2,VH-231);
+    }
+    // season wash
+    var season=E.seasonOf(s);
+    if(season.id==="winter"){ctx.fillStyle="rgba(210,235,255,.16)";ctx.fillRect(0,0,VW,VH);}
+    else if(season.id==="autumn"){ctx.fillStyle="rgba(230,130,50,.10)";ctx.fillRect(0,0,VW,VH);}
+    else if(season.id==="spring"){ctx.fillStyle="rgba(255,180,220,.06)";ctx.fillRect(0,0,VW,VH);}
     // day/night tint + vignette
     if (night > 0.02) {
       ctx.fillStyle = "rgba(8,14,48," + (night * 0.42) + ")"; ctx.fillRect(0, 0, VW, VH);
       // lamp glow around player & base
-      [[VW / 2, VH / 2], [W.baseX - cam.x + VW / 2, W.baseY - cam.y + VH / 2]].forEach(function (pt) {
+      [[VW / 2, VH / 2], [(W.baseX - cam.x) * ZOOM + VW / 2, (W.baseY - cam.y) * ZOOM + VH / 2]].forEach(function (pt) {
         var g = ctx.createRadialGradient(pt[0], pt[1], 10, pt[0], pt[1], 190);
         g.addColorStop(0, "rgba(255,200,90," + (0.30 * night) + ")"); g.addColorStop(1, "rgba(255,200,90,0)");
         ctx.fillStyle = g; ctx.fillRect(pt[0] - 190, pt[1] - 190, 380, 380);
@@ -634,7 +708,7 @@
     // clock + zone
     ctx.font = "800 14px system-ui"; ctx.textAlign = "right"; ctx.fillStyle = "#ffe9a8";
     var hrs = Math.floor(((dayPhase + 0.25) % 1) * 24), mins = Math.floor((((dayPhase + 0.25) % 1) * 24 % 1) * 60);
-    ctx.fillText((night > 0.5 ? "🌙 " : "☀️ ") + String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0"), VW - 12, VH - 92);
+    ctx.fillText(E.seasonOf(s).icon+" "+E.seasonOf(s).name+" "+(night > 0.5 ? "🌙 " : "☀️ ") + String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0"), VW - 12, VH - 92);
     if (near && mode === "play") {
       ctx.textAlign = "center"; ctx.font = "800 15px system-ui";
       ctx.fillStyle = "rgba(10,24,16,.75)";
@@ -669,7 +743,7 @@
     var d = E.derived(s);
     $("coins").textContent = "🪙 " + fmt(s.coins);
     $("backpack").textContent = "🎒 " + s.logs + "/" + d.capacity + (s.logs >= d.capacity ? " FULL" : "");
-    $("stock").textContent = "🪵 " + Math.floor(s.stockpile) + " · planks " + Math.floor(s.planks) + " · 👷 " + s.workers.length;
+    $("stock").textContent = "🪵"+Math.floor(s.stockpile)+" 🪑"+(s.goods?s.goods.beams:0)+" 🥛"+(s.goods?s.goods.milk:0)+" 🥚"+(s.goods?s.goods.eggs:0)+" 🥩"+(s.goods?s.goods.meat:0)+" 👷"+s.workers.length;
     $("btnMute").textContent = s.muted ? "🔇" : "🔊";
     $("btnSellMode").textContent = s.sellMode === "stockpile" ? "🪵 Stockpile logs" : "💰 Sell logs";
     var tut = tutorialStep(), hint = $("hint");
@@ -754,7 +828,10 @@
       }
     } else if (name === "quests") {
       $("sheetTitle").textContent = "🏆 Quests & story";
-      html = '<p class="note">Foreman <b>Finn</b> guides your empire from one axe to a factory.</p>';
+      E.ensureContracts(s);
+      html = '<p class="note">📜 <b>Town contracts</b> — deliver to base, auto-paid (x1.45):<br>' +
+        s.contracts.map(function(c){return "• "+c.qty+" "+c.product+" → $"+c.reward+" ("+Math.max(0,Math.ceil((c.expires-s.clock)/60))+" min left)";}).join("<br>") +
+        '</p><p class="note">Foreman <b>Finn</b> guides your empire. Walk near trees/animals/buildings — auto-interact!</p>';
       E.QUESTS.forEach(function (q, i) {
         var done = i < s.quest, cur = i === s.quest;
         html += '<div class="row questRow' + (done ? " done" : "") + '"><div class="ic">' + (done ? "✅" : cur ? "🎯" : "🔒") +
@@ -928,7 +1005,9 @@
       var events = E.tick(s, dt, { mx: mx, my: my });
       handleEvents(events);
       chopCd -= dt; sawFxT -= dt;
-      if (chopHeld && chopCd <= 0) doChop();
+      /* polish1 proximity auto-chop when standing by a tree */
+      var autoTree = E.nearestTree(s, s.player.x, s.player.y, 130, false);
+      if ((chopHeld || autoTree) && chopCd <= 0) doChop();
       if (s.player.moving) { stepT -= dt; if (stepT <= 0) { stepT = 0.34; SFX.step(); } }
       var sawD = Math.hypot(s.player.x - E.BUILDINGS.sawmill.x, s.player.y - E.BUILDINGS.sawmill.y);
       setSawHum(E.machineStatus(s).sawmill === "running" ? Math.max(0, 1 - sawD / 620) : 0);
@@ -945,4 +1024,6 @@
   }
   refreshHUD();
   requestAnimationFrame(frame);
+
+window.__saveNow=function(){try{save()}catch(e){}};/*save-guard*/
 })();

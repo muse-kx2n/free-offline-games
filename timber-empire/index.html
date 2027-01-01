@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../arcade/boot.js?v=qa1"></script>
+<head><script src="../arcade/boot.js?v=qa1"></script><script src="../arcade/save-guard.js?v=sg1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Timber Empire — Midnight Arcade</title>
 <meta name="theme-color" content="#0b1a12">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=polish1">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -24,7 +24,7 @@
   <div id="toast"></div>
   <canvas id="minimap" width="112" height="82"></canvas>
   <div id="joy"><div id="joyKnob"></div></div>
-  <button id="btnChop">🪓<span>CHOP</span></button>
+  <button id="btnChop">🪓<span>AUTO🪓</span></button>
   <div id="dock">
     <button data-panel="build">🏗️<span>Build</span></button>
     <button data-panel="upgrades">⬆️<span>Upgrades</span></button>
@@ -38,8 +38,8 @@
   <div class="card">
     <div class="logo">🌲🪓🏭</div>
     <h1>TIMBER<br>EMPIRE</h1>
-    <p class="tag">Walk the forest. Chop trees. Fill your backpack.<br>
-    Sell at base. Hire workers. Build a factory.<br><b>Double your prices. Grow the empire.</b></p>
+    <p class="tag">Walk near trees — auto-chop & magnet logs!<br>Ranch cows/chickens, deer, contracts, seasons.<br>
+    Build sawmill, workshop, factory.<br><b>Double your prices. Grow the empire.</b></p>
     <button class="big" id="btnPlay">▶ &nbsp;ENTER THE FOREST</button>
     <button class="ghost" id="btnHow">📖 How to play</button>
     <button class="ghost" id="btnReset">🗑️ Reset empire</button>
@@ -67,12 +67,13 @@
 </div>
 
 <script src="../arcade/passport.js?v=qa1"></script>
+<script src="../arcade/art.js?v=art1"></script>
 <script src="../arcade/worldkit/persistence.js?v=qa1"></script>
 <script src="../arcade/worldkit/economy.js?v=qa1"></script>
 <script src="../arcade/worldkit/crew.js?v=qa1"></script>
 <script src="../arcade/worldkit/production.js?v=qa1"></script>
 <script src="../arcade/worldkit/timber-adapter.js?v=qa1"></script>
 <script src="engine.js"></script>
-<script src="game.js"></script>
+<script src="game.js?v=polish1"></script>
 </body>
 </html>

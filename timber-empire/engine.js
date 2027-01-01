@@ -12,7 +12,7 @@
   var SAVE_KEY = "timber-empire-save-v1"; // key unchanged; schema inside is v2, v1 saves migrate
   var WAGE_PER_MIN = 25;            // per worker, charged continuously
   var OPEX = { sawmill: 0.40, factory: 1.20, depot: 0.30, conveyor: 0.20 }; // $/sec per level while active
-  var GOLD_MARKER = "gold-master-1"; // build marker for deploy verification
+  var GOLD_MARKER = "timber-expansion-1"; // build marker for deploy verification
   // Grok Audit 01: hard caps + retunes so late-game surfaces cannot explode.
   var PRICE_MUL_CAP = 8;      // effective sale-price multiplier ceiling (UI shows raw vs capped)
   var OFFLINE_EFF = 0.18;     // offline net target <=25% of same-duration active net
@@ -43,7 +43,11 @@
     depot:     { name: "Truck Depot", icon: "🚚", x: 1300, y: 1240, max: 3, baseCost: 2500, costMul: 2.7,
                  desc: "Truck loads planks (30/level), drives to town, sells the load, returns. Watch it work!" },
     conveyor:  { name: "Conveyors", icon: "⚙️", x: 1300, y: 660, max: 3, baseCost: 4000, costMul: 2.7,
-                 desc: "Automation: workers move & chop faster, dropped logs vacuum to you. $0.20/s/level." }
+                 desc: "Automation: workers move & chop faster, dropped logs vacuum to you. $0.20/s/level." },
+    ranch:     { name: "Ranch & Pens", icon: "🐄", x: 730, y: 950, max: 3, baseCost: 1200, costMul: 2.6,
+                 desc: "Cows & chickens! Walk near them to auto-feed/collect milk, eggs & meat. Feed costs apply." },
+    workshop:  { name: "Beam Workshop", icon: "🪑", x: 1870, y: 950, max: 3, baseCost: 6000, costMul: 3.0,
+                 desc: "Sawmill products: turns planks into beams/furniture (value x1.35, inside processed cap). Needs Sawmill." }
   };
 
   var UPGRADES = {
@@ -51,6 +55,7 @@
     backpack: { name: "Backpack", icon: "🎒", max: 8, baseCost: 100, costMul: 2.0, desc: "+8 log capacity per level. Fewer trips to base." },
     boots:    { name: "Boots", icon: "🥾", max: 6, baseCost: 80, costMul: 1.9, desc: "+12% walk speed per level." },
     tools:    { name: "Worker Tools", icon: "🔨", max: 6, baseCost: 400, costMul: 2.0, desc: "Workers chop +30% faster and carry +2 logs per level." },
+    tractor:  { name: "Tractor", icon: "🚜", max: 3, baseCost: 3500, costMul: 3.0, desc: "Vehicle: heavy backpack slows you far less, log magnet radius grows." },
     double:   { name: "Double Everything", icon: "✖️2️⃣", max: 4, baseCost: 15000, costMul: 4.5,
                 desc: "DOUBLE sale PRICES only (logs & planks). Harvest, workers & machines unchanged. Total effective price multiplier is HARD-CAPPED at ×8 (warehouse/festival included)." }
   };
@@ -72,9 +77,46 @@
     { id: "q7", title: "Factory Floor", text: "Build the Factory", metric: "factory", target: 1, reward: 3000, say: "Finn: Hear that hum? That's an empire." },
     { id: "q8", title: "Double Trouble", text: "Buy Double Everything once", metric: "double", target: 1, reward: 5000, say: "Finn: DOUBLE. Everything. Twice the empire." },
     { id: "q9", title: "Timber Tycoon", text: "Earn $100,000 lifetime", metric: "earned", target: 100000, reward: 10000, say: "Finn: From one axe to all this. Legendary." },
-    { id: "q10", title: "Empire Eternal", text: "Earn $1,000,000 lifetime", metric: "earned", target: 1000000, reward: 50000, say: "Finn: They'll name the forest after you." }
+    { id: "q10", title: "Empire Eternal", text: "Earn $1,000,000 lifetime", metric: "earned", target: 1000000, reward: 50000, say: "Finn: They'll name the forest after you." },
+    { id: "q11", title: "Ranch Life", text: "Collect 10 farm goods (walk near animals)", metric: "farmGoods", target: 10, reward: 1200, say: "Finn: Milk, eggs, meat — the forest feeds us too." },
+    { id: "q12", title: "Contractor", text: "Complete 3 town contracts", metric: "contractsDone", target: 3, reward: 2500, say: "Finn: Town orders, delivered on time. Reputation!" },
+    { id: "q13", title: "Beam Baron", text: "Sell 50 beams/furniture", metric: "soldBeams", target: 50, reward: 4000, say: "Finn: Furniture from our own planks. Craft!" }
   ];
 
+  var SEASONS = [
+    { id:"spring", name:"Spring", icon:"🌸", regrow:0.8, farm:1.15, price:1.0 },
+    { id:"summer", name:"Summer", icon:"☀️", regrow:0.9, farm:1.0, price:1.05 },
+    { id:"autumn", name:"Autumn", icon:"🍂", regrow:1.1, farm:0.9, price:1.1 },
+    { id:"winter", name:"Winter", icon:"❄️", regrow:1.45, farm:0.65, price:1.15 }];
+  var SEASON_SEC = 960; // 4 game-days per season
+  var GOODS = { milk:{name:"Milk",icon:"🥛",value:18}, eggs:{name:"Eggs",icon:"🥚",value:7},
+    meat:{name:"Meat",icon:"🥩",value:46}, beams:{name:"Beams/Furniture",icon:"🪑",value:52} };
+  function seasonOf(s){ return SEASONS[Math.floor(((s&&s.clock)||0)/SEASON_SEC)%4]; }
+  function genAnimals(seed){
+    var rnd=mulberry((seed||20270101)+777), out=[];
+    for(var i=0;i<10;i++) out.push({id:"deer"+i,kind:"deer",x:200+rnd()*2200,y:200+rnd()*1500,dir:1,state:"graze",t:rnd()*4,ready:0,phase:rnd()*9});
+    return out;
+  }
+  function syncLivestock(s){
+    if(!s.animals) s.animals=genAnimals();
+    var wantCows=(s.buildings.ranch||0)*3, wantCh=(s.buildings.ranch||0)*4;
+    var cows=s.animals.filter(function(a){return a.kind==="cow";}).length;
+    var chs=s.animals.filter(function(a){return a.kind==="chicken";}).length;
+    for(var i=cows;i<wantCows;i++) s.animals.push({id:"cow"+i,kind:"cow",x:640+(i%3)*80,y:900+Math.floor(i/3)*70,dir:1,state:"graze",t:i,ready:20+i*8,phase:i*1.7});
+    for(var j=chs;j<wantCh;j++) s.animals.push({id:"ch"+j,kind:"chicken",x:600+(j%4)*55,y:1030+Math.floor(j/4)*45,dir:1,state:"peck",t:j,ready:8+j*4,phase:j*2.3});
+  }
+  function genContract(s,n){
+    var pool=[["logs",20,10],["planks",15,26],["milk",6,18],["eggs",10,7],["meat",4,46],["beams",8,52]];
+    var c=pool[(n*2+Math.floor((s.clock||0)/300))%pool.length];
+    var qty=c[1]+(n%3)*5;
+    return {id:"c"+n+"-"+Math.floor(s.clock||0),product:c[0],qty:qty,unit:c[2],
+      reward:Math.round(qty*c[2]*1.45),expires:(s.clock||0)+900,done:false};
+  }
+  function ensureContracts(s){
+    if(!Array.isArray(s.contracts)) s.contracts=[];
+    s.contracts=s.contracts.filter(function(c){return !c.done && c.expires>(s.clock||0);});
+    while(s.contracts.length<3) s.contracts.push(genContract(s,(s.contractSeq=(s.contractSeq||0)+1)));
+  }
   function mulberry(seed) {
     var a = seed >>> 0;
     return function () {
@@ -121,10 +163,11 @@
       planks: 0, plankValueTotal: 0, sellMode: "raw",
       player: { x: WORLD.baseX, y: WORLD.baseY + 90, dir: 1, moving: false, swing: 0, chopCd: 0 },
       trees: genTrees(seed), pickups: [], workers: [],
-      buildings: { sawmill: 0, factory: 0, huts: 0, warehouse: 0, depot: 0, conveyor: 0 },
-      upgrades: { axe: 0, backpack: 0, boots: 0, tools: 0, double: 0 },
+      buildings: { sawmill: 0, factory: 0, huts: 0, warehouse: 0, depot: 0, conveyor: 0, ranch: 0, workshop: 0 },
+      upgrades: { axe: 0, backpack: 0, boots: 0, tools: 0, double: 0, tractor: 0 },
       addons: {}, quest: 0, claimedQuests: [], time: 0.32, // time of day 0..1 (morning)
-      stats: { trees: 0, soldLogs: 0, soldPlanks: 0, workersHired: 0, chops: 0 },
+      stats: { trees: 0, soldLogs: 0, soldPlanks: 0, workersHired: 0, chops: 0, farmGoods: 0, contractsDone: 0, soldBeams: 0, autoChops: 0 },
+      goods: { milk:0, eggs:0, meat:0, beams:0 }, moveT: 0, autoTarget: -1, animals: genAnimals(seed), contracts: [], contractSeq: 0, talkCd: 0, prompt: null,
       truck: { state: "loading", cargo: 0, cargoValue: 0, t: 0, wait: 0 },
       ledger: [], wageAcc: 0, opexAcc: 0, workersPaused: false, machinesPaused: false,
       clock: 0, bailoutDebt: 0, bailoutReadyAt: 0, throttleT: 0, offlineClaim: null,
@@ -135,11 +178,13 @@
 
   function derived(s) {
     var dbl = Math.pow(2, s.upgrades.double); // PRICE multiplier only (see header)
-    var rawPriceMul = dbl * (1 + s.buildings.warehouse * 0.10) * (s.addons.festival ? 1.25 : 1);
+    var season = seasonOf(s);
+    var rawPriceMul = dbl * (1 + s.buildings.warehouse * 0.10) * (s.addons.festival ? 1.25 : 1) * season.price;
     return {
       axeDmg: 1 + s.upgrades.axe,
       capacity: 10 + s.upgrades.backpack * 8,
-      speed: 235 * (1 + s.upgrades.boots * 0.12),
+      speed: 235 * (1 + s.upgrades.boots * 0.12) * (1 - 0.38 * Math.min(1,(s.logs||0)/Math.max(1,10+s.upgrades.backpack*8)) / (1+(s.upgrades.tractor||0))),
+      season: season, weightFrac: Math.min(1,(s.logs||0)/Math.max(1,10+s.upgrades.backpack*8)),
       workerCap: 1 + s.buildings.huts * 2,
       workerCarry: 5 + s.upgrades.tools * 2,
       workerChopTime: 3.4 / (1 + s.upgrades.tools * 0.30) / (1 + s.buildings.conveyor * 0.20),
@@ -155,7 +200,8 @@
       truckCapacity: 30 * s.buildings.depot,
       truckLoadRate: 2.0 * s.buildings.depot, // planks/sec onto the truck
       truckTripSec: 7,
-      vacuumR: s.buildings.conveyor ? 130 + s.buildings.conveyor * 90 : 46
+      vacuumR: (s.buildings.conveyor ? 160 + s.buildings.conveyor * 90 : 120) + (s.upgrades.tractor||0)*60,
+      autoR: 96, interactR: 120
     };
   }
   // Long-run truck throughput (planks/sec) incl. loading + round trip.
@@ -233,9 +279,10 @@
   }
   function build(s, key) {
     if (key === "factory" && !s.buildings.sawmill) return false;
+    if (key === "workshop" && !s.buildings.sawmill) return false;
     var c = buildingCost(s, key);
     if (c === null || !spend(s, c, "build:" + key)) return false;
-    s.buildings[key]++; return true;
+    s.buildings[key]++; syncLivestock(s); return true;
   }
   function buyAddon(s, key) {
     if (s.addons[key] || !spend(s, ADDONS[key].cost, "addon:" + key)) return false;
@@ -567,6 +614,79 @@
     }
   }
 
+  // --- Expansion: proximity auto-interact, animals, contracts ---
+  function collectAnimal(s,a,events){
+    if(a.ready>0) return false;
+    if(a.kind==="cow"){
+      s.goods.milk++; s.goods.meat++; s.stats.farmGoods+=2; a.ready=55/seasonOf(s).farm;
+      events.push({type:"animal",kind:"cow",x:a.x,y:a.y,label:"🐄 +🥛 milk +🥩 meat"});
+      return true;
+    }
+    if(a.kind==="chicken"){
+      s.goods.eggs+=2; s.stats.farmGoods+=2; a.ready=30/seasonOf(s).farm;
+      events.push({type:"animal",kind:"chicken",x:a.x,y:a.y,label:"🐔 +🥚🥚 eggs"});
+      return true;
+    }
+    if(a.kind==="deer"){
+      s.goods.meat++; s.stats.farmGoods++; a.ready=90; a.state="flee"; a.t=2.5;
+      events.push({type:"animal",kind:"deer",x:a.x,y:a.y,label:"🦌 +🥩 venison (deer runs off!)"});
+      return true;
+    }
+    return false;
+  }
+  function tickAnimals(s,dt,events){
+    syncLivestock(s);
+    var p=s.player;
+    s.animals.forEach(function(a){
+      a.ready=Math.max(0,(a.ready||0)-dt); a.t=(a.t||0)-dt;
+      if(a.t<=0){ a.t=2+((a.phase*7)%3); a.state=a.kind==="deer"?"graze":(a.kind==="chicken"?"peck":"graze");
+        a.tx=a.x+Math.sin(a.phase+s.clock*0.13)*90; a.ty=a.y+Math.cos(a.phase*1.3+s.clock*0.11)*60;
+        if(a.kind==="cow"){a.tx=clamp(a.tx,560,900);a.ty=clamp(a.ty,830,1080);}
+        if(a.kind==="chicken"){a.tx=clamp(a.tx,540,920);a.ty=clamp(a.ty,980,1120);}
+      }
+      var sp=a.state==="flee"?190:(a.kind==="chicken"?38:26);
+      if(a.state==="flee"){ a.tx=a.x+(a.x-p.x)*2; a.ty=a.y+(a.y-p.y)*2; if(a.t<=0)a.state="graze"; }
+      if(a.tx!=null) moveToward(a,a.tx,a.ty,sp,dt,null);
+      // proximity auto feed/collect — no button hunting
+      if(a.ready<=0 && (s.moveT||0)>0 && dist(p.x,p.y,a.x,a.y)<120) collectAnimal(s,a,events);
+    });
+  }
+  function inventoryOf(s,product){
+    if(product==="logs") return s.logs;
+    if(product==="planks") return Math.floor(s.planks);
+    return (s.goods&&s.goods[product])||0;
+  }
+  function takeInventory(s,product,qty){
+    if(product==="logs"){ var f=qty/Math.max(1,s.logs); s.logValue-=s.logValue*f; s.logs-=qty; }
+    else if(product==="planks"){ var f2=qty/Math.max(1,s.planks); s.plankValueTotal-=s.plankValueTotal*f2; s.planks-=qty; }
+    else s.goods[product]-=qty;
+  }
+  function tickContracts(s,events){
+    ensureContracts(s);
+    if(dist(s.player.x,s.player.y,WORLD.baseX,WORLD.baseY)>WORLD.sellR) return;
+    s.contracts.forEach(function(c){
+      if(c.done) return;
+      if(inventoryOf(s,c.product)>=c.qty){
+        takeInventory(s,c.product,c.qty); c.done=true; s.stats.contractsDone=(s.stats.contractsDone||0)+1;
+        earn(s,c.reward*derived(s).priceMul,events,WORLD.baseX,WORLD.baseY-160,
+          "📜 Contract: "+c.qty+" "+c.product+" +$"+Math.round(c.reward*derived(s).priceMul),"contract:"+c.id,"contract:"+c.id);
+        events.push({type:"contract",contract:c});
+      }
+    });
+    ensureContracts(s);
+  }
+  function proximityPrompt(s){
+    var p=s.player;
+    var t=nearestTree(s,p.x,p.y,120,false);
+    if(t) return {icon:"🪓",text:"Auto-chopping "+SPECIES[t.sp].name,x:t.x,y:t.y};
+    for(var i=0;i<(s.animals||[]).length;i++){var a=s.animals[i];
+      if(dist(p.x,p.y,a.x,a.y)<130) return {icon:a.kind==="cow"?"🐄":a.kind==="chicken"?"🐔":"🦌",
+        text:a.ready<=0?"Auto-collecting…":"Feeding… ready in "+Math.ceil(a.ready)+"s",x:a.x,y:a.y};}
+    for(var k in BUILDINGS){var b=BUILDINGS[k];
+      if(dist(p.x,p.y,b.x,b.y)<150) return {icon:b.icon,text:(s.buildings[k]?b.name+" Lv"+s.buildings[k]:b.name+" plot — Build menu"),x:b.x,y:b.y,panel:"build"};}
+    if(dist(p.x,p.y,WORLD.baseX,WORLD.baseY)<WORLD.sellR) return {icon:"🏕️",text:"Base: auto-sell + contracts + Finn",x:WORLD.baseX,y:WORLD.baseY};
+    return null;
+  }
   function questMetric(s, metric) {
     if (metric === "workers") return s.workers.length;
     if (metric === "sawmill") return s.buildings.sawmill;
@@ -598,7 +718,8 @@
     s.time = (s.time + dt / 240) % 1; // full day = 4 minutes
     p.swing = Math.max(0, p.swing - dt); p.chopCd = Math.max(0, (p.chopCd || 0) - dt);
 
-    if (input && (input.mx || input.my)) {
+    s.moveT=Math.max(0,(s.moveT||0)-dt);
+    if (input && (input.mx || input.my)) { s.moveT=2.5;
       var m = Math.sqrt(input.mx * input.mx + input.my * input.my) || 1;
       p.x = clamp(p.x + (input.mx / m) * d.speed * dt, 30, WORLD.w - 30);
       p.y = clamp(p.y + (input.my / m) * d.speed * dt, 30, WORLD.h - 30);
@@ -606,7 +727,31 @@
       p.moving = true;
     } else p.moving = false;
 
-    // pickups (vacuum with conveyors)
+    // PROXIMITY AUTO-INTERACT: walk near a tree = auto-chop, no button mashing.
+    // (Manual chop button still works; same cooldown/damage/economy.)
+    var autoTree=nearestTree(s,p.x,p.y,derived(s).autoR,false);
+    if(autoTree && (s.moveT>0)) s.autoTarget=autoTree.id;
+    var at=s.trees[s.autoTarget];
+    if(at && at.state==="alive" && dist(p.x,p.y,at.x,at.y)<130 && p.chopCd<=0){
+      var before=s.stats.chops; chop(s,events);
+      if(s.stats.chops>before) s.stats.autoChops=(s.stats.autoChops||0)+1;
+      if(at.state!=="alive") s.autoTarget=-1;
+    } else if(!at || at.state!=="alive") s.autoTarget=-1;
+    tickAnimals(s,dt,events);
+    s.prompt=proximityPrompt(s);
+    // Finn NPC auto-talk at base (cooldown, flavour + next contract hint)
+    s.talkCd=Math.max(0,(s.talkCd||0)-dt);
+    if(s.talkCd<=0 && dist(p.x,p.y,WORLD.baseX,WORLD.baseY)<130){
+      s.talkCd=45; ensureContracts(s);
+      var c0=s.contracts[0];
+      events.push({type:"talk",x:WORLD.baseX+60,y:WORLD.baseY-40,
+        text:"Finn: "+seasonOf(s).icon+" "+seasonOf(s).name+"! Town wants "+c0.qty+" "+c0.product+" (📜 contracts). Walk near anything — it just works."});
+    }
+    // pickups: magnet — logs fly to you when near
+    for (var mi=s.pickups.length-1;mi>=0;mi--){var mp=s.pickups[mi];
+      var md=dist(p.x,p.y,mp.x,mp.y);
+      if(md<derived(s).vacuumR && md>8){ mp.x+=(p.x-mp.x)*Math.min(1,dt*7); mp.y+=(p.y-mp.y)*Math.min(1,dt*7); }
+    }
     for (var i = s.pickups.length - 1; i >= 0; i--) {
       var pk = s.pickups[i];
       if (dist(p.x, p.y, pk.x, pk.y) < d.vacuumR && s.logs < d.capacity) {
@@ -633,6 +778,19 @@
         earn(s, amount, events, WORLD.baseX, WORLD.baseY - 110, null, "log-sale-player");
         s.logs = 0; s.logValue = 0;
       }
+    }
+    tickContracts(s,events);
+    // farm goods + beams auto-sell at base proximity
+    if (dist(p.x,p.y,WORLD.baseX,WORLD.baseY)<WORLD.sellR && s.goods){
+      ["milk","eggs","meat","beams"].forEach(function(g){
+        if(s.goods[g]>0){ var amt=s.goods[g]*GOODS[g].value*d.priceMul;
+          if(g==="beams") s.stats.soldBeams=(s.stats.soldBeams||0)+s.goods[g];
+          events.push({type:"goods",good:g,amount:s.goods[g],x:WORLD.baseX,y:WORLD.baseY-120,
+            label:GOODS[g].icon+" +$"+Math.round(amt)});
+          earn(s,amt,events,WORLD.baseX,WORLD.baseY-140,null,"goods-sale:"+g);
+          s.goods[g]=0;
+        }
+      });
     }
     // sell planks by hand at base too
     if (s.planks >= 1 && !s.buildings.depot && dist(p.x, p.y, WORLD.baseX, WORLD.baseY) < WORLD.sellR) {
@@ -662,6 +820,17 @@
       s.plankValueTotal = (s.plankValueTotal || 0) + cutValue * 1.9 * d.plankMul;
       sawActive = cut > 0;
       if (sawActive) events.push({ type: "sawing", x: BUILDINGS.sawmill.x, y: BUILDINGS.sawmill.y });
+    }
+    // Beam Workshop: planks -> beams/furniture x1.35 value (processed cap respected:
+    // plank already <=1.9x log value chain; beams priced flat 52 vs plank 26-71, contract cap 1.45)
+    if(!s.machinesPaused && s.buildings.workshop && s.planks>=1){
+      s.workshopAcc=(s.workshopAcc||0)+(0.35*s.buildings.workshop)*dt;
+      var conv=Math.min(Math.floor(s.planks), Math.floor(s.workshopAcc));
+      if(conv>=1){ s.workshopAcc-=conv; s.planks-=conv;
+        s.plankValueTotal=Math.max(0,(s.plankValueTotal||0)-conv*26);
+        s.goods.beams+=conv;
+        events.push({type:"workshop",x:BUILDINGS.workshop.x,y:BUILDINGS.workshop.y,label:"🪑 +"+conv+" beams"});
+      }
     }
     // truck logistics: load planks visibly, drive to town, sell the load, return.
     var truckActive = false;
@@ -704,6 +873,8 @@
     if (sawActive) opexRate += OPEX.sawmill * s.buildings.sawmill + OPEX.factory * s.buildings.factory;
     if (truckActive) opexRate += OPEX.depot * s.buildings.depot;
     if (s.buildings.conveyor && s.workers.length && !s.workersPaused) opexRate += OPEX.conveyor * s.buildings.conveyor;
+    if (s.buildings.ranch) opexRate += 0.12 * s.buildings.ranch; // animal feed
+    if (s.buildings.workshop && s.planks>0) opexRate += 0.35 * s.buildings.workshop;
     s.wageAcc = (s.wageAcc || 0) + wageRate * dt;
     s.opexAcc = (s.opexAcc || 0) + opexRate * dt;
     var due = Math.floor(s.wageAcc) + Math.floor(s.opexAcc);
@@ -768,6 +939,8 @@
       planks: s.planks, plankValueTotal: s.plankValueTotal, sellMode: s.sellMode,
       buildings: s.buildings, upgrades: s.upgrades, addons: s.addons,
       quest: s.quest, claimedQuests: s.claimedQuests || [], stats: s.stats, muted: s.muted,
+      goods: s.goods, contracts: s.contracts, contractSeq: s.contractSeq||0,
+      animals: (s.animals||[]).map(function(a){return {kind:a.kind,x:Math.round(a.x),y:Math.round(a.y),ready:Math.round(a.ready||0)};}),
       settings: s.settings, time: s.time, ledger: (s.ledger || []).slice(-30),
       // Transit policy (Re-Audit 02): explicit resume — an away truck keeps
       // cargo, trip timer and sold flag across save/force-close/offline, so
@@ -826,6 +999,13 @@
         ? o.claimedQuests.filter(function (id) { return QUESTS.some(function (q) { return q.id === id; }); })
         : QUESTS.slice(0, s.quest).map(function (q) { return q.id; }); // v1 migration
       s.stats = Object.assign(s.stats, o.stats || {}); s.muted = !!o.muted;
+      if(o.goods) for(var gk in GOODS) s.goods[gk]=Math.max(0,Math.floor(+o.goods[gk]||0));
+      if(Array.isArray(o.contracts)) s.contracts=o.contracts.filter(function(c){return c&&c.product&&c.qty>0;}).slice(0,3);
+      s.contractSeq=+o.contractSeq||0;
+      if(Array.isArray(o.animals)&&o.animals.length) s.animals=o.animals.slice(0,40).map(function(a,i){
+        return {id:a.kind+i,kind:a.kind,x:clamp(+a.x||700,30,WORLD.w-30),y:clamp(+a.y||900,30,WORLD.h-30),
+          dir:1,state:"graze",t:2,ready:Math.max(0,+a.ready||0),phase:i*1.3};});
+      syncLivestock(s); ensureContracts(s);
       if (o.settings) s.settings = { sfx: clamp(+o.settings.sfx == null ? 0.8 : +o.settings.sfx, 0, 1),
         amb: clamp(+o.settings.amb == null ? 0.5 : +o.settings.amb, 0, 1), shake: o.settings.shake !== false };
       if (typeof o.time === "number") s.time = ((o.time % 1) + 1) % 1;
@@ -882,7 +1062,8 @@
     truckThroughput: truckThroughput, WAGE_PER_MIN: WAGE_PER_MIN, OPEX: OPEX, GOLD_MARKER: GOLD_MARKER,
     PRICE_MUL_CAP: PRICE_MUL_CAP, OFFLINE_EFF: OFFLINE_EFF, CLAIM_TTL: CLAIM_TTL, RAMP_SEC: RAMP_SEC,
     emergencySell: emergencySell, bailoutStatus: bailoutStatus, BAILOUT_COOLDOWN: BAILOUT_COOLDOWN,
-    workerEfficiency: workerEfficiency, sweepClaims: sweepClaims,
+    workerEfficiency: workerEfficiency, sweepClaims: sweepClaims, SEASONS: SEASONS, GOODS: GOODS,
+    seasonOf: seasonOf, proximityPrompt: proximityPrompt, collectAnimal: collectAnimal, ensureContracts: ensureContracts,
     offlineClaimDecision: offlineClaimDecision,
     serialize: serialize, deserialize: deserialize, isValidSave: isValidSave, zoneSpecies: zoneSpecies, dist: dist };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

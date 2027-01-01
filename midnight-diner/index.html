@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Midnight Diner — Free Offline Games</title>
+<meta name="description" content="Midnight Diner: cooking time-management across three venues — neon diner, sushi counter and patisserie. Cook to order, beat the patience clock, hire staff, unlock menus. Free, offline, no sign-up.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <a id="back" href="../arcade/" aria-label="Back to arcade">‹ Arcade</a>
+    <div id="title">🍔 Midnight Diner</div>
+    <div id="wallet">🪙 <span id="coins">0</span></div>
+  </header>
+  <div id="hud">
+    <span id="hud-day">Day 1</span><span id="hud-venue">🍔 Diner</span>
+    <span id="hud-rep">⭐ 0</span><span id="hud-clock"></span>
+    <span id="hud-goal"></span>
+  </div>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="toast" class="hidden"></div>
+    <div id="joy"><div id="joy-knob"></div></div>
+    <button id="btn-interact">✋ Use</button>
+  </div>
+  <div id="traybar"></div>
+  <nav id="actions">
+    <button data-act="venues">🏪 Venues</button>
+    <button data-act="upgrades">🔨 Upgrades</button>
+    <button data-act="staff">👥 Staff</button>
+    <button data-act="story">📜 Story</button>
+    <button data-act="help">❓ Help</button>
+    <button data-act="sound" id="btn-sound">🔊</button>
+  </nav>
+  <p id="hint">Start a shift, tap dishes to cook, tap tables to serve. Walk with joystick / WASD and press Use near stations &amp; tables.</p>
+</div>
+<div id="modal-back" class="hidden"><div id="modal" role="dialog" aria-modal="true"></div></div>
+<script src="../arcade/passport.js"></script>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

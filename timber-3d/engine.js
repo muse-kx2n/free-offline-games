@@ -5,8 +5,8 @@
   var WORLD=120, CHOP_R=3.2, SELL_R=6, COW_R=3.4, PACK_CAP=20, LOG_PRICE=6, MILK_PRICE=14;
   function createWorld(seed){
     var rnd=mulberry(seed||20270101), trees=[], cows=[], i, x, z;
-    for(i=0;i<150;i++){ x=(rnd()*2-1)*(WORLD/2-4); z=(rnd()*2-1)*(WORLD/2-4);
-      if(Math.hypot(x,z)<13) continue; // base clearing
+    for(i=0;i<430;i++){ x=(rnd()*2-1)*(WORLD/2-4); z=(rnd()*2-1)*(WORLD/2-4);
+      if(Math.hypot(x,z)<10.5) continue; // base clearing
       if(Math.hypot(x-26,z-22)<9) continue; // pond
       trees.push({id:i,x:x,z:z,scale:0.8+rnd()*0.7,hp:3,state:'up',fall:0,regrow:0,rot:rnd()*6.28}); }
     for(i=0;i<6;i++) cows.push({id:i,x:-16+rnd()*14,z:12+rnd()*12,dir:rnd()*6.28,milk:1,graze:rnd()*4});
